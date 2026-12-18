@@ -1,0 +1,20 @@
+{
+  "name": "@ace/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "predev": "node -e \"require('fs').mkdirSync('../web/dist',{recursive:true})\"",
+    "dev": "wrangler dev --port 8787",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run --passWithNoTests",
+    "cf-typegen": "wrangler types",
+    "release": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.175.0"
+  },
+  "dependencies": {
+    "@ace/engine-core": "workspace:*"
+  }
+}

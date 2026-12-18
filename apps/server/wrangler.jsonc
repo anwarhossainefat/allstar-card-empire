@@ -1,0 +1,28 @@
+// Cloudflare configuration for the ACE game server.
+// One Worker serves BOTH the website (static files from apps/web/dist)
+// and the game API / WebSocket rooms under /api/*.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "allstar-card-empire",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+
+  // The built React app. Any path that isn't /api/* is served from here.
+  "assets": {
+    "directory": "../web/dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"],
+  },
+
+  // Each game room is one Durable Object: a tiny server that holds the
+  // room's state and everyone's WebSocket connection.
+  "durable_objects": {
+    "bindings": [{ "name": "GAME_ROOM", "class_name": "GameRoom" }],
+  },
+
+  // The free plan requires SQLite-backed Durable Objects.
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["GameRoom"] }],
+
+  "observability": { "enabled": true },
+}

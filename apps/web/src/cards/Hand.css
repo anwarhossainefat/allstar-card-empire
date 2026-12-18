@@ -1,0 +1,63 @@
+.hand {
+  /* Card width shrinks on small screens so 13 cards always fit. */
+  --card-w: clamp(64px, 11vw, 118px);
+  --overlap: calc(var(--card-w) * 0.5);
+  /* How far below the hand the fan pivots, and how much extra sideways spread. */
+  --pivot: 260%;
+  --push: 0.35;
+  position: relative;
+  list-style: none;
+  margin: 0 auto;
+  padding: 0;
+  height: calc(var(--card-w) * 1.4 + var(--card-w) * 0.8);
+  width: calc(var(--overlap) * (var(--n) - 1) + var(--card-w) * 1.6);
+  max-width: 100%;
+}
+
+.hand-card {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--card-w) * 0.35);
+  width: var(--card-w);
+  margin-left: calc(var(--card-w) / -2);
+  transform-origin: 50% var(--pivot);
+  transform: translateX(calc(var(--offset) * var(--overlap) * var(--push))) rotate(var(--angle));
+  transition: translate 160ms ease-out;
+  animation: deal-in 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation-delay: calc(var(--i) * 35ms);
+  filter: drop-shadow(0 2px 2px rgb(30 4 10 / 0.35));
+}
+
+.hand-card svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* Lift the card under the pointer so you can read it. */
+.hand-card:hover {
+  translate: 0 calc(var(--card-w) * -0.22);
+}
+
+/* Phones: bigger cards, tighter fan, so all 13 fit on screen. */
+@media (max-width: 560px) {
+  .hand {
+    --card-w: 17vw;
+    --pivot: 190%;
+    --push: 0.12;
+  }
+}
+
+@keyframes deal-in {
+  from {
+    opacity: 0;
+    transform: translate(0, calc(var(--card-w) * -1.2)) rotate(0deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hand-card {
+    animation: none;
+    transition: none;
+  }
+}
