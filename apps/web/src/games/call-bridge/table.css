@@ -1,18 +1,37 @@
+/*
+ * Layout: the game fills the screen height. Top to bottom:
+ * game bar (round, status, buttons) / the table (grows) / your hand.
+ */
 .page-game {
   max-width: 1200px;
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  padding-left: max(var(--space), env(safe-area-inset-left));
+  padding-right: max(var(--space), env(safe-area-inset-right));
+}
+
+.game {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  padding-bottom: max(12px, env(safe-area-inset-bottom));
+}
+
+.game-bar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 12px;
 }
 
 .round-label {
   font-size: 0.9375rem;
   color: var(--on-felt-muted);
-  margin-right: 4px;
-}
-
-.game {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding-bottom: 24px;
+  white-space: nowrap;
 }
 
 .game-status {
@@ -22,18 +41,26 @@
   font-size: 1.0625rem;
 }
 
+.game-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
 /* ---------- The table ---------- */
 
 .felt {
-  --trick-w: clamp(46px, 7vw, 86px);
-  /* How far seats and played cards sit from the center (as % of the table). */
-  --seat-rx: 45%;
-  --seat-ry: 43%;
-  --trick-rx: 17%;
-  --trick-ry: 19%;
+  /* Played-card width follows the screen's width AND height, so on short screens
+     the cards shrink instead of reaching the name badges. */
+  --trick-w: clamp(40px, min(6.4vw, 11vh), 84px);
+  /* Seats sit on the rim (as % of the table). */
+  --seat-rx: 44%;
+  --seat-ry: 44%;
   position: relative;
+  flex: 1 1 auto;
   width: 100%;
-  height: clamp(320px, 52vh, 520px);
+  min-height: 300px;
+  max-height: 600px;
   border-radius: 50% / 46%;
   background: radial-gradient(ellipse at 50% 40%, #6a2232 0%, #4a1520 55%, #3a0f19 100%);
   box-shadow:
@@ -52,12 +79,13 @@
   justify-items: center;
   gap: 2px;
   min-width: 104px;
-  padding: 8px 12px;
+  padding: 7px 12px;
   border-radius: 10px;
-  background: rgb(20 4 9 / 0.72);
+  background: rgb(20 4 9 / 0.78);
   box-shadow: inset 0 0 0 1px rgb(246 236 217 / 0.12);
   text-align: center;
-  z-index: 2;
+  white-space: nowrap;
+  z-index: 1;
 }
 
 .seat-turn {
@@ -125,13 +153,13 @@
   padding: 1px 6px;
 }
 
-/* Played cards sit between the center and the player who played them. */
 .trick-card {
   position: absolute;
-  left: calc(50% + var(--trick-rx) * var(--cos));
-  top: calc(50% + var(--trick-ry) * var(--sin));
+  left: calc(50% + var(--trick-w) * 1.25 * var(--cos));
+  top: calc(50% + var(--trick-w) * 1.15 * var(--sin));
   width: var(--trick-w);
   transform: translate(-50%, -50%);
+  z-index: 2;
   animation: trick-in 220ms ease-out both;
   filter: drop-shadow(0 3px 4px rgb(20 2 6 / 0.45));
 }
@@ -143,7 +171,7 @@
 }
 
 .trick-card-won {
-  z-index: 1;
+  z-index: 3;
   filter: drop-shadow(0 0 10px rgb(212 168 75 / 0.9));
 }
 
@@ -161,7 +189,7 @@
   left: 50%;
   top: 50%;
   transform: translate(-50%, -50%);
-  z-index: 3;
+  z-index: 4;
   width: min(92%, 380px);
   padding: 18px 20px;
   border-radius: 12px;
@@ -218,7 +246,8 @@
 /* ---------- Your hand ---------- */
 
 .your-hand {
-  --card-w: clamp(58px, 8.2vw, 104px);
+  --card-w: clamp(58px, 7.6vw, 100px);
+  flex: none;
   --step: min(calc(var(--card-w) * 0.62), calc((100% - var(--card-w)) / max(var(--count) - 1, 1)));
   width: min(100%, calc(var(--card-w) + (var(--count) - 1) * var(--card-w) * 0.62));
   margin: 0 auto;
@@ -343,19 +372,78 @@
   color: var(--ink-soft);
 }
 
-/* ---------- Small screens ---------- */
+/* ---------- Rotate notice (phones held upright) ---------- */
 
-@media (max-width: 640px) {
-  .felt {
-    height: clamp(300px, 46vh, 420px);
-    border-radius: 28px;
-    --seat-rx: 34%;
-    --trick-rx: 20%;
-    --trick-ry: 17%;
+.rotate-notice {
+  display: none;
+}
+
+@media (orientation: portrait) and (max-width: 600px) {
+  .rotate-notice {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 8px;
+    padding: 32px;
+    text-align: center;
+    background: var(--felt-deep);
   }
 
-  .page-game .brand-name {
-    display: none;
+  .rotate-notice h2 {
+    font-size: 1.75rem;
+  }
+
+  .rotate-notice p {
+    margin: 0;
+    max-width: 28ch;
+    color: var(--on-felt-muted);
+  }
+
+  .rotate-icon {
+    width: 72px;
+    height: 72px;
+    fill: none;
+    stroke: var(--brass);
+    stroke-width: 2.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    animation: rotate-hint 2.4s ease-in-out infinite;
+  }
+
+  .game,
+  .page-game .topbar {
+    visibility: hidden;
+  }
+}
+
+@keyframes rotate-hint {
+  0%,
+  30% {
+    transform: rotate(0deg);
+  }
+  60%,
+  100% {
+    transform: rotate(-90deg);
+  }
+}
+
+/* ---------- Narrow screens (tablets, small laptops) ---------- */
+
+@media (max-width: 760px) {
+  .seat {
+    min-width: 0;
+    padding: 5px 9px;
+  }
+
+  .seat-name {
+    font-size: 0.8125rem;
+  }
+
+  .seat-stats {
+    font-size: 0.75rem;
   }
 
   .score-table th,
@@ -368,21 +456,132 @@
   .result-table td {
     padding: 8px 6px;
   }
+}
 
-  .seat {
-    min-width: 0;
-    padding: 5px 8px;
+/* ---------- Phones in landscape: every pixel of height counts ---------- */
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .page-game .topbar {
+    display: none;
   }
 
-  .seat-name {
-    font-size: 0.8125rem;
+  .game {
+    gap: 4px;
+    padding-top: 6px;
   }
 
-  .seat-stats {
-    font-size: 0.75rem;
+  .game-status {
+    font-size: 0.875rem;
+    min-height: 1.4em;
   }
 
   .round-label {
+    font-size: 0.8125rem;
+  }
+
+  .game-actions .btn {
+    padding: 4px 10px;
+    font-size: 0.8125rem;
+  }
+
+  .felt {
+    --trick-w: clamp(36px, min(5.4vw, 12vh), 56px);
+    --seat-rx: 43%;
+    min-height: 180px;
+    border-radius: 40px;
+  }
+
+  .seat {
+    padding: 3px 8px;
+    gap: 0;
+    border-radius: 8px;
+  }
+
+  .seat-name {
+    font-size: 0.75rem;
+  }
+
+  .seat-stats {
+    font-size: 0.6875rem;
+  }
+
+  .dealer-chip,
+  .big-chip {
+    min-width: 15px;
+    height: 15px;
+    font-size: 0.625rem;
+  }
+
+  .seat-flag {
+    font-size: 0.625rem;
+    padding: 0 4px;
+  }
+
+  .call-panel {
+    width: min(94%, 460px);
+    padding: 10px 14px;
+  }
+
+  .call-panel h2 {
+    font-size: 1.125rem;
+  }
+
+  .call-panel p {
     display: none;
+  }
+
+  .call-grid {
+    grid-template-columns: repeat(auto-fill, minmax(36px, 1fr));
+    gap: 6px;
+    margin-top: 8px;
+  }
+
+  .call-btn {
+    height: 34px;
+    font-size: 1.0625rem;
+  }
+
+  .call-panel .call-note {
+    display: block;
+    margin-top: 6px;
+    font-size: 0.75rem;
+  }
+
+  .your-hand {
+    --card-w: clamp(46px, 7.4vw, 70px);
+  }
+
+  .hand-row {
+    height: calc(var(--card-w) * 1.4 + 12px);
+  }
+
+  .hand-btn-playable {
+    transform: translateY(-10px);
+  }
+
+  .hand-btn-playable:hover {
+    transform: translateY(-10px);
+  }
+
+  .modal {
+    padding: 14px 18px;
+  }
+
+  .modal h2 {
+    font-size: 1.375rem;
+  }
+
+  .modal-actions {
+    margin-top: 12px;
+  }
+
+  .result-table,
+  .score-table {
+    margin-top: 8px;
+  }
+
+  .result-table th,
+  .result-table td {
+    padding: 4px 8px;
   }
 }

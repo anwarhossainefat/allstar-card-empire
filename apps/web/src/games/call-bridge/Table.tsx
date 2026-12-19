@@ -15,6 +15,8 @@ import { PlayingCard } from '../../cards/PlayingCard';
 import { Modal } from '../../ui/Modal';
 import { TopBar } from '../../ui/TopBar';
 import { navigate } from '../../router';
+import { PORTRAIT_PHONE_QUERY, exitGameMode, useMediaQuery } from '../../ui/gameMode';
+import { RotateNotice } from '../../ui/RotateNotice';
 import { REDEAL_TEXT } from './rulesText';
 import { HUMAN_SEAT, useLocalGame } from './useLocalGame';
 import './table.css';
@@ -27,8 +29,14 @@ interface TableProps {
 export function CallBridgeTable({ session, onPlayAgain }: TableProps) {
   const [showScores, setShowScores] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
-  // Computer players wait while you look at the scores or the leave dialog.
-  const game = useLocalGame(session.config, session.playerName, showScores || confirmLeave);
+  const upright = useMediaQuery(PORTRAIT_PHONE_QUERY);
+  // Computer players wait while you look at the scores, the leave dialog,
+  // or while your phone is upright (the rotate notice is showing).
+  const game = useLocalGame(
+    session.config,
+    session.playerName,
+    showScores || confirmLeave || upright,
+  );
   const { view, names, holding } = game;
   const n = view.config.players;
 
@@ -43,20 +51,24 @@ export function CallBridgeTable({ session, onPlayAgain }: TableProps) {
 
   return (
     <div className="page page-game">
-      <TopBar>
-        <span className="round-label">{roundLabel}</span>
-        <button type="button" className="btn btn-quiet" onClick={() => setShowScores(true)}>
-          Scores
-        </button>
-        <button type="button" className="btn btn-quiet" onClick={() => setConfirmLeave(true)}>
-          Leave
-        </button>
-      </TopBar>
+      <TopBar />
+      <RotateNotice />
 
       <main className="game">
-        <p className="game-status" role="status" aria-live="polite">
-          {statusText(view, names, holding)}
-        </p>
+        <div className="game-bar">
+          <span className="round-label">{roundLabel}</span>
+          <p className="game-status" role="status" aria-live="polite">
+            {statusText(view, names, holding)}
+          </p>
+          <div className="game-actions">
+            <button type="button" className="btn btn-quiet" onClick={() => setShowScores(true)}>
+              Scores
+            </button>
+            <button type="button" className="btn btn-quiet" onClick={() => setConfirmLeave(true)}>
+              Leave
+            </button>
+          </div>
+        </div>
 
         <div className="felt" style={{ '--n': n } as CSSProperties}>
           {names.map((name, seat) => (
@@ -109,11 +121,7 @@ export function CallBridgeTable({ session, onPlayAgain }: TableProps) {
             >
               Keep playing
             </button>
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => navigate('/call-bridge')}
-            >
+            <button type="button" className="btn btn-primary" onClick={leaveTo('/call-bridge')}>
               Leave game
             </button>
           </div>
@@ -121,6 +129,14 @@ export function CallBridgeTable({ session, onPlayAgain }: TableProps) {
       ) : null}
     </div>
   );
+}
+
+/** Leaves fullscreen/landscape mode, then goes to `path`. */
+function leaveTo(path: string) {
+  return () => {
+    exitGameMode();
+    navigate(path);
+  };
 }
 
 /* ---------- Status line ---------- */
@@ -425,11 +441,7 @@ function RoundResults({
       <div className="modal-actions">
         {over ? (
           <>
-            <button
-              type="button"
-              className="btn btn-quiet-dark"
-              onClick={() => navigate('/call-bridge')}
-            >
+            <button type="button" className="btn btn-quiet-dark" onClick={leaveTo('/call-bridge')}>
               Change rules
             </button>
             <button type="button" className="btn btn-primary" onClick={onPlayAgain}>

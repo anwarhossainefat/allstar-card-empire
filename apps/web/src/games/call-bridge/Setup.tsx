@@ -13,6 +13,7 @@ import {
 import { TopBar } from '../../ui/TopBar';
 import { storage } from '../../router';
 import { describeRules } from './rulesText';
+import { enterGameMode } from '../../ui/gameMode';
 import './setup.css';
 
 const SETTINGS_KEY = 'ace.callBridge.settings';
@@ -61,6 +62,8 @@ export function CallBridgeSetup({ onStart }: SetupProps) {
     const playerName = name.trim() || 'You';
     storage.set(SETTINGS_KEY, config);
     storage.set(NAME_KEY, name.trim());
+    // On Android this goes fullscreen in landscape; elsewhere it does nothing.
+    void enterGameMode();
     onStart(config, playerName);
   };
 
