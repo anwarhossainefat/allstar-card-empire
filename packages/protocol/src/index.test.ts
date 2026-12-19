@@ -26,6 +26,9 @@ describe('parseClientMessage', () => {
       { type: 'rematch' },
       { type: 'leave' },
       { type: 'ping', at: 1 },
+      { type: 'setOptions', options: { turnSeconds: 30, botLevel: 'hard' } },
+      { type: 'setOptions', options: { turnSeconds: null, botLevel: 'easy' } },
+      { type: 'react', emoji: 0 },
     ];
     for (const msg of valid) expect(parseClientMessage(JSON.stringify(msg))).toEqual(msg);
   });
@@ -41,6 +44,9 @@ describe('parseClientMessage', () => {
       JSON.stringify({ type: 'action', action: { type: 'cheat' } }),
       JSON.stringify({ type: 'setConfig', config: { players: 4 } }),
       JSON.stringify({ type: 'deleteEverything' }),
+      JSON.stringify({ type: 'setOptions', options: { turnSeconds: 5, botLevel: 'hard' } }),
+      JSON.stringify({ type: 'setOptions', options: { turnSeconds: 30, botLevel: 'god' } }),
+      JSON.stringify({ type: 'react', emoji: 99 }),
       'x'.repeat(5000),
     ];
     for (const raw of bad) expect(parseClientMessage(raw)).toBeNull();

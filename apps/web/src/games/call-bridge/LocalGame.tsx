@@ -14,7 +14,7 @@ export function LocalGame({
   onPlayAgain: () => void;
 }) {
   const [paused, setPaused] = useState(false);
-  const game = useLocalGame(session.config, session.playerName, paused);
+  const game = useLocalGame(session.config, session.playerName, paused, session.botLevel);
 
   const controller: TableController = {
     view: game.view,

@@ -44,6 +44,20 @@ A big call is 60% of the tricks or more, rounded up. When made, it scores 13.
 
 The "calls too low" redeal triggers when all calls add up to less than 10 with 4 players (scaled for other table sizes).
 
+## Computer players
+
+| Level  | How it plays                                                                                                                                                     |
+| ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Easy   | Calls roughly, and about a third of the time plays a random legal card                                                                                           |
+| Normal | Counts played cards, aims to make its call exactly, dumps high cards once it has enough                                                                          |
+| Hard   | Everything Normal does, plus it remembers who is out of which suit, and in the last 7 tricks it imagines many possible deals and picks the card that scores best |
+
+## Online room options (host, in the lobby)
+
+- **Turn timer:** Off, 20, 30 or 60 seconds. When time runs out, the computer plays for that player.
+- **Computer players:** the level used for empty seats.
+- A player who goes offline gets 30 seconds, then the computer plays for them until they return.
+
 ## Where this lives in the code
 
 - `packages/games/call-bridge/src/config.ts`: settings, presets, deck sizes, thresholds

@@ -3,16 +3,18 @@
  *
  * Routes:
  *   GET  /api/health             -> "is the server alive?"
- *   POST /api/rooms              -> create a room: { playerId, config } -> { code }
+ *   POST /api/rooms              -> create a room: { playerId, config, options } -> { code }
  *   GET  /api/rooms/:code        -> does this room exist? -> { exists }
  *   GET  /api/rooms/:code/ws     -> WebSocket into the room
  *   everything else              -> the React website (static assets)
  */
 import { MAX_PLAYERS_IN_APP, MIN_PLAYERS } from '@ace/call-bridge';
 import {
+  DEFAULT_ROOM_OPTIONS,
   PLAYER_ID_PATTERN,
   ROOM_CODE_PATTERN,
   parseClientMessage,
+  parseOptions,
   randomRoomCode,
 } from '@ace/protocol';
 
@@ -31,7 +33,11 @@ async function createRoom(request: Request, env: Env): Promise<Response> {
   } catch {
     return json({ ok: false, error: 'Send JSON.' }, 400);
   }
-  const { playerId, config } = (body ?? {}) as { playerId?: unknown; config?: unknown };
+  const { playerId, config, options } = (body ?? {}) as {
+    playerId?: unknown;
+    config?: unknown;
+    options?: unknown;
+  };
   if (typeof playerId !== 'string' || !PLAYER_ID_PATTERN.test(playerId)) {
     return json({ ok: false, error: 'Missing player id.' }, 400);
   }
@@ -40,6 +46,8 @@ async function createRoom(request: Request, env: Env): Promise<Response> {
   if (!parsed || parsed.type !== 'setConfig') {
     return json({ ok: false, error: 'Invalid rules.' }, 400);
   }
+  const roomOptions = options === undefined ? DEFAULT_ROOM_OPTIONS : parseOptions(options);
+  if (!roomOptions) return json({ ok: false, error: 'Invalid room options.' }, 400);
   const { players } = parsed.config;
   if (players < MIN_PLAYERS || players > MAX_PLAYERS_IN_APP) {
     return json({ ok: false, error: 'Invalid table size.' }, 400);
@@ -48,7 +56,12 @@ async function createRoom(request: Request, env: Env): Promise<Response> {
   // Pick a free code. Collisions are rare (31^6 ≈ 887 million codes), but retry just in case.
   for (let attempt = 0; attempt < 5; attempt++) {
     const code = randomRoomCode();
-    const created = await env.GAME_ROOM.getByName(code).init(code, playerId, parsed.config);
+    const created = await env.GAME_ROOM.getByName(code).init(
+      code,
+      playerId,
+      parsed.config,
+      roomOptions,
+    );
     if (created) return json({ ok: true, code }, 201);
   }
   return json({ ok: false, error: 'Could not create a room. Try again.' }, 503);

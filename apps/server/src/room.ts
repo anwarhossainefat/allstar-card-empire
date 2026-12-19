@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import type { CallBridgeConfig } from '@ace/call-bridge';
-import { parseClientMessage, type ServerMessage } from '@ace/protocol';
+import { parseClientMessage, type RoomOptions, type ServerMessage } from '@ace/protocol';
 import {
   RoomError,
   createRoom,
@@ -8,8 +8,10 @@ import {
   handleMessage,
   join,
   nextWake,
+  reactionSeat,
   shouldCleanUp,
   tick,
+  upgradeRoom,
   viewFor,
   type RoomState,
 } from './roomLogic';
@@ -17,7 +19,12 @@ import {
 /** Remembered per WebSocket; survives hibernation. */
 interface Attachment {
   playerId: string | null;
+  /** When this connection last sent a reaction (to stop spamming). */
+  lastReactAt?: number;
 }
+
+/** At most one reaction per player every 1.5 seconds. */
+const REACTION_COOLDOWN_MS = 1500;
 
 /**
  * GameRoom: one Durable Object per room code. It is the referee:
@@ -37,16 +44,22 @@ export class GameRoom extends DurableObject<Env> {
     // Heartbeats ("ping") are answered by Cloudflare directly, without waking the room.
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
     void ctx.blockConcurrencyWhile(async () => {
-      this.room = (await ctx.storage.get<RoomState>('room')) ?? null;
+      const stored = await ctx.storage.get<RoomState>('room');
+      this.room = stored ? upgradeRoom(stored) : null;
     });
   }
 
   /* ---------- Called by the Worker (RPC) ---------- */
 
   /** Creates the room. Returns false if this code is already in use. */
-  async init(code: string, hostId: string, config: CallBridgeConfig): Promise<boolean> {
+  async init(
+    code: string,
+    hostId: string,
+    config: CallBridgeConfig,
+    options: RoomOptions,
+  ): Promise<boolean> {
     if (this.room) return false;
-    this.room = createRoom(code, hostId, Date.now(), config);
+    this.room = createRoom(code, hostId, Date.now(), config, options);
     await this.save();
     await this.schedule();
     return true;
@@ -93,6 +106,16 @@ export class GameRoom extends DurableObject<Env> {
     const attachment = ws.deserializeAttachment() as Attachment;
     const now = Date.now();
     try {
+      if (msg.type === 'react') {
+        if (!attachment.playerId) throw new RoomError('Join the room first.');
+        const seat = reactionSeat(this.room, attachment.playerId);
+        if (now - (attachment.lastReactAt ?? 0) < REACTION_COOLDOWN_MS) return;
+        ws.serializeAttachment({ ...attachment, lastReactAt: now } satisfies Attachment);
+        for (const other of this.ctx.getWebSockets()) {
+          this.send(other, { type: 'reaction', seat, emoji: msg.emoji });
+        }
+        return;
+      }
       if (msg.type === 'hello') {
         ws.serializeAttachment({ playerId: msg.playerId } satisfies Attachment);
         this.room = join(this.room, msg.playerId, msg.name, now);
@@ -178,9 +201,10 @@ export class GameRoom extends DurableObject<Env> {
 
   private broadcast(): void {
     if (!this.room) return;
+    const now = Date.now();
     for (const ws of this.ctx.getWebSockets()) {
       const { playerId } = ws.deserializeAttachment() as Attachment;
-      if (playerId) this.send(ws, { type: 'room', room: viewFor(this.room, playerId) });
+      if (playerId) this.send(ws, { type: 'room', room: viewFor(this.room, playerId, now) });
     }
   }
 

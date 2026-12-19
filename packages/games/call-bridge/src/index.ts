@@ -1,4 +1,14 @@
 export * from './config';
 export * from './rules';
 export * from './game';
-export { chooseAction, chooseCall, choosePlay, estimateTricks, expectedTricks } from './ai';
+export {
+  BOT_LEVELS,
+  BOT_LEVEL_NAMES,
+  chooseAction,
+  chooseCall,
+  choosePlay,
+  estimateTricks,
+  expectedTricks,
+  inferVoids,
+  type BotLevel,
+} from './ai';

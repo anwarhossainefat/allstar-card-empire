@@ -9,9 +9,11 @@ import {
   join,
   nextWake,
   phaseOf,
+  reactionSeat,
   seatOf,
   shouldCleanUp,
   tick,
+  upgradeRoom,
   viewFor,
   type RoomState,
 } from './roomLogic';
@@ -109,7 +111,7 @@ describe('starting and playing', () => {
   it('fills empty seats with named computer players', () => {
     const room = send(lobbyWithThree(), HOST, { type: 'start' });
     expect(phaseOf(room)).toBe('playing');
-    const view = viewFor(room, FRIEND);
+    const view = viewFor(room, FRIEND, T0);
     expect(view.seats[3]?.kind).toBe('bot');
     expect(view.seats[3]?.name).toBeTruthy();
     expect(() => send(lobbyWithThree(), FRIEND, { type: 'start' })).toThrow('Only the host');
@@ -117,8 +119,8 @@ describe('starting and playing', () => {
 
   it('each player sees only their own hand', () => {
     const room = send(lobbyWithThree(), HOST, { type: 'start' });
-    const hostView = viewFor(room, HOST);
-    const friendView = viewFor(room, FRIEND);
+    const hostView = viewFor(room, HOST, T0);
+    const friendView = viewFor(room, FRIEND, T0);
     expect(hostView.game?.hand).toEqual(room.game?.hands[0]);
     expect(friendView.game?.hand).toEqual(room.game?.hands[1]);
     const text = JSON.stringify(friendView);
@@ -129,7 +131,7 @@ describe('starting and playing', () => {
   it('watchers see no cards', () => {
     let room = send(lobbyWithThree(), HOST, { type: 'start' });
     room = join(room, LATE, 'Late', T0);
-    const view = viewFor(room, LATE);
+    const view = viewFor(room, LATE, T0);
     expect(view.you).toBeNull();
     expect(view.game?.hand).toEqual([]);
     expect(view.watching).toBe(1);
@@ -176,7 +178,7 @@ describe('starting and playing', () => {
       (r) => r.holdUntil === null && r.game!.turn === 1 && r.game!.phase !== 'roundOver',
     );
     const gone = disconnect(onTurn, FRIEND, now);
-    expect(viewFor(gone, HOST).seats[1]?.away).toBe(true);
+    expect(viewFor(gone, HOST, now).seats[1]?.away).toBe(true);
     // Nothing happens before the grace period ends...
     const early = tick(gone, now + TIMING.awayGrace - 10).room;
     expect(early.game).toBe(gone.game);
@@ -186,7 +188,7 @@ describe('starting and playing', () => {
     // When they come back, it's their seat again.
     const back = join(late, FRIEND, 'Efat', now + TIMING.awayGrace + 5000);
     expect(seatOf(back, FRIEND)).toBe(1);
-    expect(viewFor(back, HOST).seats[1]?.away).toBe(false);
+    expect(viewFor(back, HOST, now).seats[1]?.away).toBe(false);
   });
 
   it('rematch returns everyone to the lobby in the same seats', () => {
@@ -200,6 +202,58 @@ describe('starting and playing', () => {
     const lobby = send(end, HOST, { type: 'rematch' });
     expect(phaseOf(lobby)).toBe('lobby');
     expect(lobby.seats).toEqual([HOST, FRIEND, OTHER, null]);
+  });
+});
+
+describe('room options', () => {
+  it('only the host sets options, and only in the lobby', () => {
+    const room = lobbyWithThree();
+    const options = { turnSeconds: 20, botLevel: 'hard' as const };
+    expect(() => send(room, FRIEND, { type: 'setOptions', options })).toThrow('Only the host');
+    const set = send(room, HOST, { type: 'setOptions', options });
+    expect(viewFor(set, FRIEND, T0).options).toEqual(options);
+    const started = send(set, HOST, { type: 'start' });
+    expect(() => send(started, HOST, { type: 'setOptions', options })).toThrow('lobby');
+  });
+
+  it('the turn timer plays for a connected player who takes too long', () => {
+    let room = send(lobbyWithThree(), HOST, {
+      type: 'setOptions',
+      options: { turnSeconds: 20, botLevel: 'normal' },
+    });
+    room = send(room, HOST, { type: 'start' });
+    // Let the computer player act until a connected human is on turn.
+    const [onTurn, now] = playUntil(
+      room,
+      (r) =>
+        r.holdUntil === null &&
+        r.game!.turn !== null &&
+        r.seats[r.game!.turn] !== null &&
+        r.game!.phase !== 'roundOver',
+    );
+    const seat = onTurn.game!.turn!;
+    const id = onTurn.seats[seat]!;
+    const remaining = viewFor(onTurn, id, now).turnRemainingMs!;
+    expect(remaining).toBeGreaterThan(0);
+    expect(remaining).toBeLessThanOrEqual(20_000);
+    const before = tick(onTurn, now + remaining - 100).room;
+    expect(before.game).toBe(onTurn.game);
+    const after = tick(onTurn, now + remaining + 1).room;
+    expect(after.game).not.toBe(onTurn.game);
+  });
+
+  it('only seated players can react, during a game', () => {
+    const lobby = lobbyWithThree();
+    expect(() => reactionSeat(lobby, HOST)).toThrow();
+    const started = join(send(lobby, HOST, { type: 'start' }), LATE, 'Late', T0);
+    expect(reactionSeat(started, FRIEND)).toBe(1);
+    expect(() => reactionSeat(started, LATE)).toThrow();
+  });
+
+  it('older saved rooms get default options', () => {
+    const old: Partial<RoomState> = { ...lobbyWithThree() };
+    delete old.options;
+    expect(upgradeRoom(old as RoomState).options.turnSeconds).toBeNull();
   });
 });
 

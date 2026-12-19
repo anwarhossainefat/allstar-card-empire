@@ -1,5 +1,5 @@
 import type { CallBridgeConfig } from '@ace/call-bridge';
-import { randomPlayerId } from '@ace/protocol';
+import { randomPlayerId, type RoomOptions } from '@ace/protocol';
 import { storage } from '../router';
 
 const PLAYER_ID_KEY = 'ace.playerId';
@@ -28,11 +28,14 @@ export function saveName(name: string): void {
 }
 
 /** Creates an online room on the server and returns its code. */
-export async function createOnlineRoom(config: CallBridgeConfig): Promise<string> {
+export async function createOnlineRoom(
+  config: CallBridgeConfig,
+  options: RoomOptions,
+): Promise<string> {
   const res = await fetch('/api/rooms', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ playerId: getPlayerId(), config }),
+    body: JSON.stringify({ playerId: getPlayerId(), config, options }),
   });
   const data = (await res.json().catch(() => ({}))) as { code?: string; error?: string };
   if (!res.ok || !data.code) throw new Error(data.error ?? 'Could not create a room.');

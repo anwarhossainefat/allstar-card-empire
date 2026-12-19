@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { CallBridgeConfig } from '@ace/call-bridge';
+import type { BotLevel, CallBridgeConfig } from '@ace/call-bridge';
 import { Home } from './Home';
 import { CallBridgeSetup } from './games/call-bridge/Setup';
 import { LocalGame } from './games/call-bridge/LocalGame';
@@ -9,6 +9,7 @@ import { Redirect, navigate, useRoute } from './router';
 export interface GameSession {
   config: CallBridgeConfig;
   playerName: string;
+  botLevel: BotLevel;
   /** Changes for every new game so the table starts fresh. */
   id: number;
 }
@@ -38,8 +39,8 @@ export function App() {
   if (route === '/call-bridge') {
     return (
       <CallBridgeSetup
-        onStart={(config, playerName) => {
-          setSession({ config, playerName, id: Date.now() });
+        onStart={(config, playerName, botLevel) => {
+          setSession({ config, playerName, botLevel, id: Date.now() });
           navigate('/call-bridge/play');
         }}
       />

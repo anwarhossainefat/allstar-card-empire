@@ -73,6 +73,8 @@ export interface CallBridgeState {
   lastTrick: { plays: PlayedCard[]; winner: Seat } | null;
   /** Every card played this round, in order. Public information. */
   played: CardId[];
+  /** Finished tricks this round, with who played each card. Public information. */
+  tricks: PlayedCard[][];
   results: RoundResult[];
   /** Running totals per seat, in tenths. */
   totals: number[];
@@ -97,6 +99,7 @@ export interface CallBridgeView {
   trick: PlayedCard[];
   lastTrick: { plays: PlayedCard[]; winner: Seat } | null;
   played: CardId[];
+  tricks: PlayedCard[][];
   results: RoundResult[];
   totals: number[];
   /** Your legal cards right now (empty if it's not your turn to play). */
@@ -147,6 +150,7 @@ function dealRound(
       trick: [],
       lastTrick: null,
       played: [],
+      tricks: [],
     };
   }
 }
@@ -174,6 +178,7 @@ export function setupCallBridge(input: {
       trick: [],
       lastTrick: null,
       played: [],
+      tricks: [],
       results: [],
       totals: Array.from({ length: config.players }, () => 0),
     },
@@ -259,6 +264,7 @@ export function applyAction(
     const tricksWon = state.tricksWon.slice();
     tricksWon[winner] = (tricksWon[winner] ?? 0) + 1;
     const lastTrick = { plays: trick, winner };
+    const tricks = [...state.tricks, trick];
     const roundDone = tricksWon.reduce((a, b) => a + b, 0) === tricksPerRound(n);
 
     if (!roundDone) {
@@ -266,6 +272,7 @@ export function applyAction(
         ...state,
         hands,
         played,
+        tricks,
         tricksWon,
         lastTrick,
         trick: [],
@@ -290,6 +297,7 @@ export function applyAction(
       ...state,
       hands,
       played,
+      tricks,
       tricksWon,
       lastTrick,
       trick: [],
@@ -331,6 +339,7 @@ export function getPlayerView(state: CallBridgeState, seat: Seat): CallBridgeVie
     trick: state.trick,
     lastTrick: state.lastTrick,
     played: state.played,
+    tricks: state.tricks,
     results: state.results,
     totals: state.totals,
     legal:

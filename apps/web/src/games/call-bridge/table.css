@@ -175,10 +175,26 @@
   filter: drop-shadow(0 0 10px rgb(212 168 75 / 0.9));
 }
 
+/* A played card slides in from the side of the table where its player sits. */
 @keyframes trick-in {
   from {
+    opacity: 0.4;
+    transform: translate(calc(-50% + var(--cos) * 24vw), calc(-50% + var(--sin) * 26vh)) scale(0.8);
+  }
+}
+
+/* A taken trick glides toward the winner and fades. */
+.trick-card-sweep {
+  z-index: 2;
+  animation: trick-sweep 460ms cubic-bezier(0.4, 0, 0.6, 1) forwards;
+}
+
+@keyframes trick-sweep {
+  to {
+    left: calc(50% + var(--seat-rx) * var(--to-cos));
+    top: calc(50% + var(--seat-ry) * var(--to-sin));
+    transform: translate(-50%, -50%) scale(0.45);
     opacity: 0;
-    transform: translate(-50%, -50%) scale(0.85);
   }
 }
 
@@ -266,6 +282,16 @@
   bottom: 0;
   left: calc(var(--i) * var(--step));
   width: var(--card-w);
+  /* Each new deal: cards fly in from the dealer one by one. */
+  animation: deal-card 380ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation-delay: calc(var(--i) * 45ms);
+}
+
+@keyframes deal-card {
+  from {
+    opacity: 0;
+    transform: translateY(-38vh) scale(0.6) rotate(-8deg);
+  }
 }
 
 .hand-btn {
@@ -588,10 +614,14 @@
 
 /* ---------- Online extras ---------- */
 
-.seat-note {
-  font-size: 0.6875rem;
+.note-chip {
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  padding: 1px 5px;
+  border-radius: 4px;
   color: var(--on-felt-muted);
-  font-style: italic;
+  box-shadow: inset 0 0 0 1px rgb(246 236 217 / 0.3);
 }
 
 .watching-note {
@@ -627,4 +657,138 @@
   color: var(--red);
   font-weight: 600;
   box-shadow: 0 10px 30px rgb(0 0 0 / 0.4);
+}
+
+/* ---------- Turn timer ---------- */
+
+.timer-chip {
+  display: inline-grid;
+  place-items: center;
+  min-width: 26px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  background: rgb(246 236 217 / 0.18);
+  color: var(--on-felt);
+}
+
+.timer-chip-low,
+.status-timer-low {
+  color: #ffb4a6;
+}
+
+.timer-chip-low {
+  background: rgb(179 32 45 / 0.5);
+}
+
+.status-timer {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Icon buttons, sound, reactions ---------- */
+
+.btn-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  padding: 6px;
+  font-size: 1.1rem;
+  line-height: 1;
+}
+
+.btn-icon svg {
+  width: 20px;
+  height: 20px;
+  fill: currentColor;
+}
+
+.btn-icon .icon-stroke {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.reaction-picker {
+  position: relative;
+}
+
+.reaction-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 20;
+  display: grid;
+  grid-template-columns: repeat(4, 44px);
+  gap: 4px;
+  padding: 8px;
+  border-radius: 10px;
+  background: var(--stock);
+  box-shadow: 0 12px 30px rgb(0 0 0 / 0.45);
+}
+
+.reaction-choice {
+  font-size: 1.5rem;
+  height: 44px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.reaction-choice:hover,
+.reaction-choice:focus-visible {
+  background: rgb(74 21 32 / 0.1);
+}
+
+.reaction-bubble {
+  /* Pops up just inside the table from the player who sent it. */
+  position: absolute;
+  left: calc(50% + (var(--seat-rx) - 11%) * var(--cos));
+  top: calc(50% + (var(--seat-ry) - 22%) * var(--sin));
+  z-index: 5;
+  font-size: 2rem;
+  line-height: 1;
+  pointer-events: none;
+  animation: reaction-float 2.6s ease-out forwards;
+}
+
+@keyframes reaction-float {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.4);
+  }
+  12% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.25);
+  }
+  22%,
+  80% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -70%) scale(1);
+  }
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .btn-icon {
+    width: 32px;
+    padding: 4px;
+  }
+
+  .reaction-menu {
+    grid-template-columns: repeat(8, 38px);
+  }
+
+  .reaction-choice {
+    height: 38px;
+    font-size: 1.3rem;
+  }
 }

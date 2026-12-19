@@ -47,5 +47,5 @@ Stop `pnpm dev` with **Control + C**.
 - [x] Phase 0: foundation, card design, first deploy
 - [x] Phase 1: Call Bridge vs AI (International, Bangladesh classic and Custom rules, 3–6 players)
 - [x] Phase 2: online rooms with invite links, lobby, computer players for empty seats, reconnects
-- [ ] Phase 3: polish (animations, sounds, mobile)
+- [x] Phase 3: polish (card animations, sounds with mute, emoji reactions, turn timer, Easy / Normal / Hard computer players)
 - [ ] Phase 4+: Spades, Hearts, 29, Judgement

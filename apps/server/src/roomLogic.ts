@@ -22,8 +22,10 @@ import {
   type CallBridgeState,
 } from '@ace/call-bridge';
 import {
+  DEFAULT_ROOM_OPTIONS,
   cleanNickname,
   type ClientMessage,
+  type RoomOptions,
   type RoomPhase,
   type RoomView,
   type SeatView,
@@ -69,6 +71,8 @@ export interface RoomState {
   holdUntil: number | null;
   /** When the last move happened (computer players wait a moment after it). */
   lastActionAt: number;
+  /** Turn timer and computer player strength (set by the host in the lobby). */
+  options: RoomOptions;
 }
 
 /** A problem caused by the player's request; the message is shown to them. */
@@ -79,6 +83,7 @@ export function createRoom(
   hostId: string,
   now: number,
   config: CallBridgeConfig = makeConfig('bangladesh', 4, 5),
+  options: RoomOptions = DEFAULT_ROOM_OPTIONS,
 ): RoomState {
   validateConfig(config);
   return {
@@ -94,7 +99,13 @@ export function createRoom(
     game: null,
     holdUntil: null,
     lastActionAt: now,
+    options,
   };
+}
+
+/** Fills in fields added after a room was saved (rooms are stored between visits). */
+export function upgradeRoom(stored: RoomState): RoomState {
+  return { ...stored, options: stored.options ?? DEFAULT_ROOM_OPTIONS };
 }
 
 /* ---------- Helpers ---------- */
@@ -204,6 +215,16 @@ export function handleMessage(
       }
       return touch({ ...room, config, seats, botNames: seats.map(() => null) }, now);
     }
+
+    case 'setOptions': {
+      if (!isHost) throw new RoomError('Only the host can change room options.');
+      if (phase !== 'lobby') throw new RoomError('Room options can only change in the lobby.');
+      return touch({ ...room, options: message.options }, now);
+    }
+
+    case 'react':
+      // Reactions aren't stored; the connection layer broadcasts them (see reactionSeat).
+      return room;
 
     case 'start': {
       if (!isHost) throw new RoomError('Only the host can start the game.');
@@ -315,9 +336,21 @@ export function autoMoveDue(room: RoomState): { seat: Seat; at: number } | null 
   const playerId = room.seats[seat];
   if (playerId === null || playerId === undefined) return { seat, at: room.lastActionAt + delay };
   const member = room.members[playerId];
-  if (!member || member.connected) return null;
+  if (!member) return null;
+  if (member.connected) {
+    // Connected players only get played for when the turn timer runs out.
+    const limit = room.options.turnSeconds;
+    return limit === null ? null : { seat, at: room.lastActionAt + limit * 1000 };
+  }
   const awayAt = (member.disconnectedAt ?? 0) + TIMING.awayGrace;
   return { seat, at: Math.max(room.lastActionAt + delay, awayAt) };
+}
+
+/** Which seat a reaction comes from (only seated players can react, and only in a game). */
+export function reactionSeat(room: RoomState, playerId: string): Seat {
+  const seat = seatOf(room, playerId);
+  if (seat === null || !room.game) throw new RoomError('Only players at the table can react.');
+  return seat;
 }
 
 function hostHandoverAt(room: RoomState): number | null {
@@ -356,7 +389,10 @@ export function tick(room: RoomState, now: number): { room: RoomState; changed: 
     }
     const due = autoMoveDue(room);
     if (due && now >= due.at && room.game) {
-      const action = chooseAction(getPlayerView(room.game, due.seat));
+      // Empty seats play at the room's level; timed-out or away humans get Normal help.
+      const isBot = room.seats[due.seat] === null;
+      const level = isBot ? room.options.botLevel : 'normal';
+      const action = chooseAction(getPlayerView(room.game, due.seat), level);
       if (!action) break;
       const before = room.game;
       const after = applyAction(before, due.seat, action);
@@ -389,7 +425,7 @@ export function shouldCleanUp(room: RoomState, now: number): boolean {
 
 /* ---------- What each person sees ---------- */
 
-export function viewFor(room: RoomState, playerId: string | null): RoomView {
+export function viewFor(room: RoomState, playerId: string | null, now: number): RoomView {
   const you = playerId ? seatOf(room, playerId) : null;
   const playing = room.game !== null;
   const seats: SeatView[] = room.seats.map((id, seat) => {
@@ -423,5 +459,18 @@ export function viewFor(room: RoomState, playerId: string | null): RoomView {
     // Watchers get a view from seat -1, which has no hand.
     game: room.game ? getPlayerView(room.game, you ?? -1) : null,
     holding: room.holdUntil !== null,
+    options: room.options,
+    turnRemainingMs: turnRemaining(room, now),
   };
+}
+
+/** Time left on the turn timer for a connected player, or null if no timer is running. */
+function turnRemaining(room: RoomState, now: number): number | null {
+  const limit = room.options.turnSeconds;
+  const game = room.game;
+  if (limit === null || !game || room.holdUntil !== null || game.turn === null) return null;
+  if (game.phase !== 'calling' && game.phase !== 'playing') return null;
+  const playerId = room.seats[game.turn];
+  if (!playerId || !room.members[playerId]?.connected) return null;
+  return Math.max(0, room.lastActionAt + limit * 1000 - now);
 }

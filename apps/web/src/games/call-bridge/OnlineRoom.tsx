@@ -1,12 +1,19 @@
 import { useState, type FormEvent } from 'react';
-import { PRESET_NAMES, detectPreset } from '@ace/call-bridge';
-import { ROOM_CODE_PATTERN, cleanNickname, type ClientMessage, type RoomView } from '@ace/protocol';
+import { BOT_LEVELS, BOT_LEVEL_NAMES, PRESET_NAMES, detectPreset } from '@ace/call-bridge';
+import {
+  REACTIONS,
+  ROOM_CODE_PATTERN,
+  TURN_TIMER_OPTIONS,
+  cleanNickname,
+  type ClientMessage,
+  type RoomView,
+} from '@ace/protocol';
 import { navigate } from '../../router';
 import { getSavedName, inviteLink, saveName } from '../../net/session';
-import { useOnlineRoom, type ConnectionStatus } from '../../net/useOnlineRoom';
+import { useOnlineRoom, type ConnectionStatus, type Reaction } from '../../net/useOnlineRoom';
 import { TopBar } from '../../ui/TopBar';
 import { enterGameMode, exitGameMode } from '../../ui/gameMode';
-import { RulesForm } from './RulesForm';
+import { Field, RulesForm, Segmented } from './RulesForm';
 import { describeRules } from './rulesText';
 import { CallBridgeTable, type TableController } from './Table';
 import './setup.css';
@@ -33,7 +40,7 @@ export function OnlineRoom({ code }: { code: string }) {
 }
 
 function ConnectedRoom({ code, name }: { code: string; name: string }) {
-  const { room, status, error, send } = useOnlineRoom(code, name);
+  const { room, status, error, send, reactions, turnDeadline } = useOnlineRoom(code, name);
 
   if (status === 'not-found') {
     return (
@@ -65,7 +72,14 @@ function ConnectedRoom({ code, name }: { code: string; name: string }) {
       {room.phase === 'lobby' ? (
         <Lobby room={room} status={status} send={send} onLeave={leave} />
       ) : (
-        <OnlineTable room={room} status={status} send={send} onLeave={leave} />
+        <OnlineTable
+          room={room}
+          status={status}
+          send={send}
+          onLeave={leave}
+          reactions={reactions}
+          turnDeadline={turnDeadline}
+        />
       )}
       {error ? (
         <p className="error-toast" role="alert">
@@ -203,6 +217,50 @@ function Lobby({ room, status, send, onLeave }: RoomProps) {
               ) : null}
             </section>
 
+            <section aria-labelledby="options-title" className="lobby-options">
+              <h2 id="options-title">Room options</h2>
+              {room.isHost ? (
+                <>
+                  <Field label="Turn timer">
+                    <Segmented
+                      label="Turn timer"
+                      options={TURN_TIMER_OPTIONS.map((t) => ({
+                        value: t,
+                        label: t === null ? 'Off' : `${t}s`,
+                      }))}
+                      value={room.options.turnSeconds}
+                      onChange={(turnSeconds) =>
+                        send({ type: 'setOptions', options: { ...room.options, turnSeconds } })
+                      }
+                    />
+                  </Field>
+                  <Field label="Computer players">
+                    <Segmented
+                      label="Computer players"
+                      options={BOT_LEVELS.map((l) => ({ value: l, label: BOT_LEVEL_NAMES[l] }))}
+                      value={room.options.botLevel}
+                      onChange={(botLevel) =>
+                        send({ type: 'setOptions', options: { ...room.options, botLevel } })
+                      }
+                    />
+                  </Field>
+                  <p className="start-hint">
+                    With a turn timer, the computer plays for anyone who runs out of time.
+                  </p>
+                </>
+              ) : (
+                <ul className="lobby-option-list">
+                  <li>
+                    Turn timer:{' '}
+                    {room.options.turnSeconds === null
+                      ? 'off'
+                      : `${room.options.turnSeconds} seconds per turn`}
+                  </li>
+                  <li>Computer players: {BOT_LEVEL_NAMES[room.options.botLevel]}</li>
+                </ul>
+              )}
+            </section>
+
             <div className="lobby-start">
               {room.isHost ? (
                 <>
@@ -251,7 +309,14 @@ function Lobby({ room, status, send, onLeave }: RoomProps) {
 
 /* ---------- In game ---------- */
 
-function OnlineTable({ room, status, send, onLeave }: RoomProps) {
+function OnlineTable({
+  room,
+  status,
+  send,
+  onLeave,
+  reactions,
+  turnDeadline,
+}: RoomProps & { reactions: Reaction[]; turnDeadline: number | null }) {
   const game = room.game;
   if (!game) return null;
   const action = (a: Extract<ClientMessage, { type: 'action' }>['action']) =>
@@ -262,10 +327,17 @@ function OnlineTable({ room, status, send, onLeave }: RoomProps) {
     names: room.seats.map((s) => s.name ?? 'Empty seat'),
     me: room.you,
     holding: room.holding,
-    seatNotes: room.seats.map((s) =>
-      s.kind === 'bot' ? 'Computer' : s.away ? 'Away: computer plays' : null,
-    ),
+    seatNotes: room.seats.map((s) => (s.kind === 'bot' ? 'CPU' : s.away ? 'Away' : null)),
     canEnd: room.isHost,
+    turnDeadline,
+    reactions:
+      room.you === null
+        ? undefined
+        : {
+            items: reactions,
+            choices: REACTIONS,
+            send: (emoji) => send({ type: 'react', emoji }),
+          },
     call: (value) => action({ type: 'call', value }),
     play: (card) => action({ type: 'play', card }),
     nextRound: () => action({ type: 'continue' }),

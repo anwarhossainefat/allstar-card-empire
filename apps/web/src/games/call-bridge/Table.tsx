@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { parseCard, sortHand, cardId, type CardId } from '@ace/engine-core';
 import {
   PRESET_NAMES,
@@ -15,6 +15,7 @@ import { Modal } from '../../ui/Modal';
 import { TopBar } from '../../ui/TopBar';
 import { PORTRAIT_PHONE_QUERY, useMediaQuery } from '../../ui/gameMode';
 import { RotateNotice } from '../../ui/RotateNotice';
+import { sound, useSoundOn } from '../../ui/sound';
 import { REDEAL_TEXT } from './rulesText';
 import './table.css';
 
@@ -29,7 +30,7 @@ export interface TableController {
   me: number | null;
   /** A finished trick is on display. */
   holding: boolean;
-  /** Small note under a seat, e.g. "Computer" or "Away". */
+  /** Short tag beside a seat name: "CPU" for computer players, "Away" for offline players. */
   seatNotes?: (string | null)[];
   /** Only the host (or you, offline) can end an open-ended game. */
   canEnd: boolean;
@@ -39,6 +40,14 @@ export interface TableController {
   endGame: () => void;
   /** Offline only: computer players wait while a dialog is open. */
   setPaused?: (paused: boolean) => void;
+  /** Online with a turn timer: when the current turn runs out (this device's clock). */
+  turnDeadline?: number | null;
+  /** Online only: emoji reactions. */
+  reactions?: {
+    items: { id: number; seat: number; emoji: string }[];
+    choices: readonly string[];
+    send: (emoji: number) => void;
+  };
 }
 
 interface TableProps {
@@ -70,6 +79,10 @@ export function CallBridgeTable({
     setPaused?.(showScores || confirmLeave || upright);
   }, [setPaused, showScores, confirmLeave, upright]);
 
+  const secondsLeft = useSecondsLeft(controller.turnDeadline ?? null);
+  useTableSounds(view, me, holding);
+  const sweep = useTrickSweep(view, holding, me ?? 0);
+
   const roundLabel =
     view.config.rounds === null
       ? `Round ${view.round}`
@@ -91,8 +104,16 @@ export function CallBridgeTable({
           <span className="round-label">{roundLabel}</span>
           <p className="game-status" role="status" aria-live="polite">
             {statusText(view, names, me, holding)}
+            {secondsLeft !== null && view.turn === me ? (
+              <span className={`status-timer${secondsLeft <= 5 ? ' status-timer-low' : ''}`}>
+                {' '}
+                {secondsLeft}s
+              </span>
+            ) : null}
           </p>
           <div className="game-actions">
+            {controller.reactions ? <ReactionPicker reactions={controller.reactions} /> : null}
+            <SoundToggle />
             <button type="button" className="btn btn-quiet" onClick={() => setShowScores(true)}>
               Scores
             </button>
@@ -113,8 +134,33 @@ export function CallBridgeTable({
               name={name}
               isYou={seat === me}
               note={controller.seatNotes?.[seat] ?? null}
+              secondsLeft={view.turn === seat ? secondsLeft : null}
             />
           ))}
+
+          {controller.reactions?.items.map((r) => (
+            <ReactionBubble key={r.id} emoji={r.emoji} position={(r.seat - bottom + n) % n} n={n} />
+          ))}
+
+          {sweep ? (
+            <div className="trick trick-sweep" key={sweep.key} aria-hidden="true">
+              {sweep.plays.map((play) => {
+                const from = seatAngle((play.seat - bottom + n) % n, n);
+                const to = seatAngle(sweep.winnerPosition, n);
+                const style = {
+                  '--cos': Math.cos(from),
+                  '--sin': Math.sin(from),
+                  '--to-cos': Math.cos(to),
+                  '--to-sin': Math.sin(to),
+                } as CSSProperties;
+                return (
+                  <div key={play.card} className="trick-card trick-card-sweep" style={style}>
+                    <PlayingCard card={parseCard(play.card)} />
+                  </div>
+                );
+              })}
+            </div>
+          ) : null}
 
           <div className="trick" aria-label="Cards on the table">
             {shownTrick.map((play) => (
@@ -249,9 +295,11 @@ interface SeatProps {
   name: string;
   isYou: boolean;
   note: string | null;
+  /** Turn timer for this seat, if running. */
+  secondsLeft: number | null;
 }
 
-function Seat({ view, seat, position, name, isYou, note }: SeatProps) {
+function Seat({ view, seat, position, name, isYou, note, secondsLeft }: SeatProps) {
   const angle = seatAngle(position, view.config.players);
   const style = { '--cos': Math.cos(angle), '--sin': Math.sin(angle) } as CSSProperties;
   const call = view.calls[seat];
@@ -265,6 +313,19 @@ function Seat({ view, seat, position, name, isYou, note }: SeatProps) {
         {view.dealer === seat ? (
           <span className="dealer-chip" title="Dealer">
             D
+          </span>
+        ) : null}
+        {note ? (
+          <span
+            className="note-chip"
+            title={note === 'CPU' ? 'Computer player' : 'Offline: the computer is playing for them'}
+          >
+            {note}
+          </span>
+        ) : null}
+        {secondsLeft !== null && isTurn ? (
+          <span className={`timer-chip${secondsLeft <= 5 ? ' timer-chip-low' : ''}`}>
+            {secondsLeft}s
           </span>
         ) : null}
       </span>
@@ -284,7 +345,6 @@ function Seat({ view, seat, position, name, isYou, note }: SeatProps) {
           </>
         )}
       </span>
-      {note ? <span className="seat-note">{note}</span> : null}
       {sideOff && view.config.sideOffAnnouncement ? (
         <span className="seat-flag">Side off</span>
       ) : null}
@@ -363,7 +423,12 @@ function Hand({
 
   return (
     <div className="your-hand" style={{ '--count': Math.max(count, 1) } as CSSProperties}>
-      <ul className="hand-row" aria-label={`Your hand, ${count} cards`}>
+      {/* A new key each deal re-mounts the cards, which replays the deal animation. */}
+      <ul
+        key={`deal-${view.round}-${view.redeals.length}`}
+        className="hand-row"
+        aria-label={`Your hand, ${count} cards`}
+      >
         {cards.map((card, i) => {
           const id = cardId(card);
           const playable = yourTurn && legal.has(id);
@@ -540,5 +605,163 @@ function RoundResults({
         )}
       </div>
     </Modal>
+  );
+}
+
+/* ---------- Turn timer, sounds, trick sweep ---------- */
+
+/** Whole seconds until `deadline` (this device's clock), updated a few times a second. */
+function useSecondsLeft(deadline: number | null): number | null {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (deadline === null) return;
+    const id = setInterval(() => setNow(Date.now()), 250);
+    return () => clearInterval(id);
+  }, [deadline]);
+  if (deadline === null) return null;
+  // `now` can be a moment old right after a new deadline arrives; never show more than 60s.
+  return Math.max(0, Math.ceil((deadline - Math.max(now, deadline - 60_000)) / 1000));
+}
+
+/** Plays sounds when things happen at the table. */
+function useTableSounds(view: CallBridgeView, me: number | null, holding: boolean) {
+  const previous = useRef<{
+    round: number;
+    redeals: number;
+    played: number;
+    holding: boolean;
+    myTurn: boolean;
+    phase: CallBridgeView['phase'];
+  } | null>(null);
+
+  useEffect(() => {
+    const myTurn =
+      me !== null &&
+      view.turn === me &&
+      !holding &&
+      (view.phase === 'calling' || view.phase === 'playing');
+    const p = previous.current;
+    if (!p || view.round !== p.round || view.redeals.length !== p.redeals) {
+      if (view.phase === 'calling') sound.deal(view.hand.length || 13);
+    } else if (view.played.length > p.played) {
+      sound.card();
+    }
+    if (p && holding && !p.holding && view.lastTrick) sound.trick(view.lastTrick.winner === me);
+    if (myTurn && !p?.myTurn) sound.yourTurn();
+    if (p && view.phase === 'gameOver' && p.phase !== 'gameOver') {
+      if (me !== null && winners(view).includes(me)) sound.gameWon();
+      else sound.gameLost();
+    }
+    previous.current = {
+      round: view.round,
+      redeals: view.redeals.length,
+      played: view.played.length,
+      holding,
+      myTurn,
+      phase: view.phase,
+    };
+  }, [view, me, holding]);
+}
+
+interface Sweep {
+  key: number;
+  plays: PlayedCard[];
+  winnerPosition: number;
+}
+
+let sweepCounter = 0;
+
+/** When a finished trick clears, its cards glide toward the player who won it. */
+function useTrickSweep(view: CallBridgeView, holding: boolean, bottom: number): Sweep | null {
+  const [prevHolding, setPrevHolding] = useState(holding);
+  const [sweep, setSweep] = useState<Sweep | null>(null);
+  // Adjusting state while rendering (instead of in an effect) is React's recommended
+  // way to respond to a prop change: https://react.dev/learn/you-might-not-need-an-effect
+  if (holding !== prevHolding) {
+    setPrevHolding(holding);
+    if (!holding && view.lastTrick) {
+      const n = view.config.players;
+      setSweep({
+        key: ++sweepCounter,
+        plays: view.lastTrick.plays,
+        winnerPosition: (view.lastTrick.winner - bottom + n) % n,
+      });
+    }
+  }
+  useEffect(() => {
+    if (!sweep) return;
+    const timer = setTimeout(() => setSweep(null), 480);
+    return () => clearTimeout(timer);
+  }, [sweep]);
+  return sweep;
+}
+
+/* ---------- Buttons in the game bar ---------- */
+
+function SoundToggle() {
+  const [on, setOn] = useSoundOn();
+  return (
+    <button
+      type="button"
+      className="btn btn-quiet btn-icon"
+      aria-pressed={on}
+      aria-label={on ? 'Sound on. Tap to mute.' : 'Sound off. Tap to unmute.'}
+      title={on ? 'Mute' : 'Unmute'}
+      onClick={() => setOn(!on)}
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M4 9h4l5-4v14l-5-4H4z" />
+        {on ? (
+          <path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" className="icon-stroke" />
+        ) : (
+          <path d="M16 9l6 6M22 9l-6 6" className="icon-stroke" />
+        )}
+      </svg>
+    </button>
+  );
+}
+
+function ReactionPicker({ reactions }: { reactions: NonNullable<TableController['reactions']> }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="reaction-picker">
+      <button
+        type="button"
+        className="btn btn-quiet btn-icon"
+        aria-expanded={open}
+        aria-label="Send a reaction"
+        onClick={() => setOpen(!open)}
+      >
+        <span aria-hidden="true">😊</span>
+      </button>
+      {open ? (
+        <div className="reaction-menu" role="menu">
+          {reactions.choices.map((emoji, i) => (
+            <button
+              key={emoji}
+              type="button"
+              role="menuitem"
+              className="reaction-choice"
+              onClick={() => {
+                reactions.send(i);
+                setOpen(false);
+              }}
+            >
+              {emoji}
+            </button>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function ReactionBubble({ emoji, position, n }: { emoji: string; position: number; n: number }) {
+  const angle = seatAngle(position, n);
+  const style = { '--cos': Math.cos(angle), '--sin': Math.sin(angle) } as CSSProperties;
+  return (
+    <span className="reaction-bubble" style={style} aria-hidden="true">
+      {emoji}
+    </span>
   );
 }

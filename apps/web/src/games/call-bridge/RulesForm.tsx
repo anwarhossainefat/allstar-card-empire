@@ -154,7 +154,7 @@ export function RulesForm({ config, onChange }: RulesFormProps) {
   );
 }
 
-function Field({ label, children }: { label: string; children: ReactNode }) {
+export function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="field">
       <span className="field-label">{label}</span>
@@ -170,7 +170,7 @@ interface SegmentedProps<T> {
   onChange: (value: T) => void;
 }
 
-function Segmented<T>({ label, options, value, onChange }: SegmentedProps<T>) {
+export function Segmented<T>({ label, options, value, onChange }: SegmentedProps<T>) {
   return (
     <div className="segmented segmented-light" role="radiogroup" aria-label={label}>
       {options.map((option) => (

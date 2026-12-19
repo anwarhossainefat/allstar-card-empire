@@ -3,6 +3,7 @@ import { randomSeed, type CardId } from '@ace/engine-core';
 import {
   applyAction,
   chooseAction,
+  type BotLevel,
   getPlayerView,
   setupCallBridge,
   type CallBridgeConfig,
@@ -28,7 +29,12 @@ const completedTricks = (state: CallBridgeState) => state.tricksWon.reduce((a, b
  * Runs a game of Call Bridge in the browser: you against computer players.
  * The same rules engine will run on the server in Phase 2.
  */
-export function useLocalGame(config: CallBridgeConfig, playerName: string, paused = false) {
+export function useLocalGame(
+  config: CallBridgeConfig,
+  playerName: string,
+  paused = false,
+  level: BotLevel = 'normal',
+) {
   const [state, setState] = useState(() =>
     setupCallBridge({ players: config.players, config, seed: randomSeed() }),
   );
@@ -70,12 +76,12 @@ export function useLocalGame(config: CallBridgeConfig, playerName: string, pause
     const timer = setTimeout(() => {
       setState((current) => {
         if (current.turn !== seat) return current;
-        const action = chooseAction(getPlayerView(current, seat));
+        const action = chooseAction(getPlayerView(current, seat), level);
         return action ? applyAction(current, seat, action) : current;
       });
     }, delay);
     return () => clearTimeout(timer);
-  }, [state, holding, paused]);
+  }, [state, holding, paused, level]);
 
   const act = useCallback((action: Parameters<typeof applyAction>[2]) => {
     setState((current) => {

@@ -1,23 +1,32 @@
 import { useState } from 'react';
 import {
+  BOT_LEVELS,
+  BOT_LEVEL_NAMES,
   MAX_PLAYERS_IN_APP,
   PRESET_NAMES,
   detectPreset,
   makeConfig,
   tricksPerRound,
   validateConfig,
+  type BotLevel,
   type CallBridgeConfig,
 } from '@ace/call-bridge';
 import { cleanNickname } from '@ace/protocol';
 import { TopBar } from '../../ui/TopBar';
 import { navigate, storage } from '../../router';
 import { createOnlineRoom, getSavedName, saveName } from '../../net/session';
-import { RulesForm } from './RulesForm';
+import { Field, RulesForm, Segmented } from './RulesForm';
 import { describeRules } from './rulesText';
 import { enterGameMode } from '../../ui/gameMode';
 import './setup.css';
 
 const SETTINGS_KEY = 'ace.callBridge.settings';
+const LEVEL_KEY = 'ace.callBridge.botLevel';
+
+function loadLevel(): BotLevel {
+  const saved = storage.get<string>(LEVEL_KEY, 'normal');
+  return (BOT_LEVELS as readonly string[]).includes(saved) ? (saved as BotLevel) : 'normal';
+}
 
 /** Last used settings, or Bangladesh classic for first-time players. */
 function loadSettings(): CallBridgeConfig {
@@ -33,12 +42,13 @@ function loadSettings(): CallBridgeConfig {
 }
 
 interface SetupProps {
-  onStart: (config: CallBridgeConfig, playerName: string) => void;
+  onStart: (config: CallBridgeConfig, playerName: string, botLevel: BotLevel) => void;
 }
 
 export function CallBridgeSetup({ onStart }: SetupProps) {
   const [config, setConfig] = useState<CallBridgeConfig>(loadSettings);
   const [name, setName] = useState(getSavedName);
+  const [level, setLevel] = useState<BotLevel>(loadLevel);
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const preset = detectPreset(config);
@@ -46,6 +56,7 @@ export function CallBridgeSetup({ onStart }: SetupProps) {
 
   const remember = () => {
     storage.set(SETTINGS_KEY, config);
+    storage.set(LEVEL_KEY, level);
     saveName(name);
   };
 
@@ -53,7 +64,7 @@ export function CallBridgeSetup({ onStart }: SetupProps) {
     remember();
     // On Android this goes fullscreen in landscape; elsewhere it does nothing.
     void enterGameMode();
-    onStart(config, name.trim() || 'You');
+    onStart(config, name.trim() || 'You', level);
   };
 
   const createRoom = async () => {
@@ -65,7 +76,7 @@ export function CallBridgeSetup({ onStart }: SetupProps) {
     setError(null);
     setCreating(true);
     try {
-      const code = await createOnlineRoom(config);
+      const code = await createOnlineRoom(config, { turnSeconds: null, botLevel: level });
       navigate(`/room/${code}`);
     } catch (err) {
       setError((err as Error).message || 'Could not create a room. Check your connection.');
@@ -109,6 +120,17 @@ export function CallBridgeSetup({ onStart }: SetupProps) {
                 calls every round.
               </p>
             ) : null}
+
+            <div className="level-field">
+              <Field label="Computer players">
+                <Segmented
+                  label="Computer players"
+                  options={BOT_LEVELS.map((l) => ({ value: l, label: BOT_LEVEL_NAMES[l] }))}
+                  value={level}
+                  onChange={setLevel}
+                />
+              </Field>
+            </div>
 
             <label className="name-field" htmlFor="player-name">
               Your name

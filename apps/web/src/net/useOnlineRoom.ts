@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { ClientMessage, RoomView, ServerMessage } from '@ace/protocol';
+import { REACTIONS, type ClientMessage, type RoomView, type ServerMessage } from '@ace/protocol';
 import { getPlayerId } from './session';
 
 export type ConnectionStatus =
@@ -11,6 +11,15 @@ export type ConnectionStatus =
   | 'left';
 
 const HEARTBEAT_MS = 30_000;
+const REACTION_SHOW_MS = 2600;
+
+export interface Reaction {
+  id: number;
+  seat: number;
+  emoji: string;
+}
+
+let reactionCounter = 0;
 
 function socketUrl(code: string): string {
   const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -27,6 +36,9 @@ export function useOnlineRoom(code: string, name: string | null) {
   const [room, setRoom] = useState<RoomView | null>(null);
   const [status, setStatus] = useState<ConnectionStatus>('connecting');
   const [error, setError] = useState<string | null>(null);
+  const [reactions, setReactions] = useState<Reaction[]>([]);
+  /** When the current turn timer runs out, in this device's clock (ms), or null. */
+  const [turnDeadline, setTurnDeadline] = useState<number | null>(null);
   const socketRef = useRef<WebSocket | null>(null);
 
   useEffect(() => {
@@ -57,8 +69,23 @@ export function useOnlineRoom(code: string, name: string | null) {
         } catch {
           return;
         }
-        if (msg.type === 'room') setRoom(msg.room);
-        else if (msg.type === 'error') setError(msg.message);
+        if (msg.type === 'room') {
+          setRoom(msg.room);
+          // The server sends "time left", so a phone with a wrong clock still counts correctly.
+          const left = msg.room.turnRemainingMs;
+          setTurnDeadline(left === null ? null : Date.now() + left);
+        } else if (msg.type === 'reaction') {
+          const reaction = {
+            id: ++reactionCounter,
+            seat: msg.seat,
+            emoji: REACTIONS[msg.emoji] ?? '',
+          };
+          setReactions((list) => [...list.slice(-11), reaction]);
+          setTimeout(
+            () => setReactions((list) => list.filter((r) => r.id !== reaction.id)),
+            REACTION_SHOW_MS,
+          );
+        } else if (msg.type === 'error') setError(msg.message);
         else if (msg.type === 'gone') {
           stopped = true;
           setStatus(msg.reason === 'left' ? 'left' : 'not-found');
@@ -111,5 +138,5 @@ export function useOnlineRoom(code: string, name: string | null) {
     if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(message));
   }, []);
 
-  return { room, status, error, send };
+  return { room, status, error, send, reactions, turnDeadline };
 }

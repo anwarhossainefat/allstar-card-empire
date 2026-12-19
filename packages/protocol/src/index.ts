@@ -5,7 +5,12 @@
  * drift out of sync between them. Everything arriving from a browser is checked
  * with `parseClientMessage` before the server trusts it.
  */
-import type { CallBridgeAction, CallBridgeConfig, CallBridgeView } from '@ace/call-bridge';
+import type {
+  BotLevel,
+  CallBridgeAction,
+  CallBridgeConfig,
+  CallBridgeView,
+} from '@ace/call-bridge';
 import type { CardId } from '@ace/engine-core';
 
 /* ---------- Browser -> room ---------- */
@@ -17,6 +22,10 @@ export type ClientMessage =
   | { type: 'sit'; seat: number }
   /** Lobby, host only: change the rules or table size. */
   | { type: 'setConfig'; config: CallBridgeConfig }
+  /** Lobby, host only: turn timer and computer player strength. */
+  | { type: 'setOptions'; options: RoomOptions }
+  /** In game: a quick emoji reaction (index into REACTIONS). */
+  | { type: 'react'; emoji: number }
   /** Lobby, host only: start the game (empty seats get computer players). */
   | { type: 'start' }
   /** In game: call, play a card, next round, or end an open-ended game. */
@@ -26,6 +35,21 @@ export type ClientMessage =
   /** Leave the room for good (a computer player takes your seat mid-game). */
   | { type: 'leave' }
   | { type: 'ping'; at: number };
+
+/* ---------- Room options ---------- */
+
+export interface RoomOptions {
+  /** Seconds per turn before the computer plays for you, or null for no timer. */
+  turnSeconds: number | null;
+  /** Strength of computer players in empty seats. */
+  botLevel: BotLevel;
+}
+
+export const TURN_TIMER_OPTIONS: readonly (number | null)[] = [null, 20, 30, 60];
+export const DEFAULT_ROOM_OPTIONS: RoomOptions = { turnSeconds: null, botLevel: 'normal' };
+
+/** Quick reactions. Sent as an index, so nobody can send arbitrary text. */
+export const REACTIONS = ['👍', '👏', '😂', '😮', '😅', '😡', '🔥', '🙏'] as const;
 
 /* ---------- Room -> browser ---------- */
 
@@ -55,12 +79,17 @@ export interface RoomView {
   game: CallBridgeView | null;
   /** A finished trick is being shown; the next move waits for it. */
   holding: boolean;
+  options: RoomOptions;
+  /** Time left for the current turn (ms), or null when no timer is running. */
+  turnRemainingMs: number | null;
 }
 
 export type ServerMessage =
   | { type: 'room'; room: RoomView }
   | { type: 'error'; message: string }
   | { type: 'pong'; at: number }
+  /** Someone in a seat sent a reaction (not stored; just shown for a moment). */
+  | { type: 'reaction'; seat: number; emoji: number }
   /** The room can't be used (doesn't exist, or you left). The browser stops reconnecting. */
   | { type: 'gone'; reason: 'not-found' | 'left' };
 
@@ -160,6 +189,16 @@ function parseAction(v: unknown): CallBridgeAction | null {
   }
 }
 
+const BOT_LEVEL_VALUES: readonly BotLevel[] = ['easy', 'normal', 'hard'];
+
+export function parseOptions(v: unknown): RoomOptions | null {
+  if (!isObject(v)) return null;
+  const turnSeconds = v.turnSeconds;
+  if (!TURN_TIMER_OPTIONS.includes(turnSeconds as number | null)) return null;
+  if (!BOT_LEVEL_VALUES.includes(v.botLevel as BotLevel)) return null;
+  return { turnSeconds: turnSeconds as number | null, botLevel: v.botLevel as BotLevel };
+}
+
 /** Turns raw WebSocket text into a trusted message, or null if it's malformed. */
 export function parseClientMessage(raw: string): ClientMessage | null {
   if (raw.length > 4000) return null;
@@ -183,6 +222,14 @@ export function parseClientMessage(raw: string): ClientMessage | null {
       const config = parseConfig(data.config);
       return config ? { type: 'setConfig', config } : null;
     }
+    case 'setOptions': {
+      const options = parseOptions(data.options);
+      return options ? { type: 'setOptions', options } : null;
+    }
+    case 'react':
+      return isInt(data.emoji) && data.emoji >= 0 && data.emoji < REACTIONS.length
+        ? { type: 'react', emoji: data.emoji }
+        : null;
     case 'start':
       return { type: 'start' };
     case 'action': {
