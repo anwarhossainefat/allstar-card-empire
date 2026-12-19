@@ -3,7 +3,9 @@ import { getPlayerView, makeConfig, chooseAction } from '@ace/call-bridge';
 import type { ClientMessage } from '@ace/protocol';
 import {
   TIMING,
+  autoMoveDue,
   createRoom,
+  dealTime,
   disconnect,
   handleMessage,
   join,
@@ -235,7 +237,8 @@ describe('room options', () => {
     const id = onTurn.seats[seat]!;
     const remaining = viewFor(onTurn, id, now).turnRemainingMs!;
     expect(remaining).toBeGreaterThan(0);
-    expect(remaining).toBeLessThanOrEqual(20_000);
+    // The 20 seconds start once the cards have been dealt.
+    expect(remaining).toBeLessThanOrEqual(20_000 + dealTime(onTurn.game!));
     const before = tick(onTurn, now + remaining - 100).room;
     expect(before.game).toBe(onTurn.game);
     const after = tick(onTurn, now + remaining + 1).room;
@@ -254,6 +257,33 @@ describe('room options', () => {
     const old: Partial<RoomState> = { ...lobbyWithThree() };
     delete old.options;
     expect(upgradeRoom(old as RoomState).options.turnSeconds).toBeNull();
+  });
+});
+
+describe('deal animation', () => {
+  it('computer players wait for the cards to be dealt before calling', () => {
+    // Host alone with three computer players: the first caller is always a computer or the host.
+    let room = createRoom('ACE777', HOST, T0);
+    room = join(room, HOST, 'Anwar', T0);
+    room = send(room, HOST, { type: 'start' });
+    const wait = dealTime(room.game!);
+    expect(wait).toBeGreaterThan(2000); // 52 cards
+    const due = autoMoveDue(room);
+    if (due) expect(due.at).toBe(T0 + wait + TIMING.botCall);
+    expect(tick(room, T0 + wait).room.game).toBe(room.game);
+  });
+
+  it('waits again after a new round is dealt', () => {
+    let room = createRoom('ACE777', HOST, T0, makeConfig('bangladesh', 4, 3));
+    room = join(room, HOST, 'Anwar', T0);
+    room = send(room, HOST, { type: 'start' });
+    const [over, now] = playUntil(
+      room,
+      (r) => r.game!.phase === 'roundOver' && r.holdUntil === null,
+    );
+    const next = send(over, HOST, { type: 'action', action: { type: 'continue' } }, now);
+    expect(next.game!.round).toBe(2);
+    expect(next.lastActionAt).toBe(now + dealTime(next.game!));
   });
 });
 

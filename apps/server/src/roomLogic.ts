@@ -26,6 +26,7 @@ import {
   DEFAULT_AVATAR,
   DEFAULT_ROOM_OPTIONS,
   cleanNickname,
+  dealTimeline,
   type ClientMessage,
   type HumanAvatar,
   type RoomOptions,
@@ -260,7 +261,10 @@ export function handleMessage(
         seed: gameSeed,
         firstDealer,
       });
-      return touch({ ...room, botNames, game, holdUntil: null, lastActionAt: now }, now);
+      return touch(
+        { ...room, botNames, game, holdUntil: null, lastActionAt: now + dealTime(game) },
+        now,
+      );
     }
 
     case 'action': {
@@ -329,12 +333,21 @@ function afterMove(
 ): RoomState {
   const trickDone =
     after.round === before.round && completedTricks(after) > completedTricks(before);
+  const newDeal =
+    after.phase === 'calling' &&
+    (after.round !== before.round || after.redeals.length !== before.redeals.length);
   return {
     ...room,
     game: after,
-    lastActionAt: now,
+    // After a new deal, everyone watches the cards being dealt before the first move.
+    lastActionAt: newDeal ? now + dealTime(after) : now,
     holdUntil: trickDone ? now + TIMING.trickHold : null,
   };
+}
+
+/** How long the deal animation takes for the cards in this round. */
+export function dealTime(game: CallBridgeState): number {
+  return dealTimeline(game.hands.reduce((sum, hand) => sum + hand.length, 0)).total;
 }
 
 /* ---------- Time passing: computer players, away players, host hand-over ---------- */

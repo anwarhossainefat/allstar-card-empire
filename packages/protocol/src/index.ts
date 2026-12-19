@@ -51,6 +51,30 @@ export const DEFAULT_ROOM_OPTIONS: RoomOptions = { turnSeconds: null, botLevel: 
 /** Quick reactions. Sent as an index, so nobody can send arbitrary text. */
 export const REACTIONS = ['👍', '👏', '😂', '😮', '😅', '😡', '🔥', '🙏'] as const;
 
+/* ---------- Deal animation ---------- */
+
+/**
+ * Cards fly from the middle of the table one at a time, then your hand flips face up.
+ * The browser plays the animation and the room waits for it, so both use these numbers.
+ */
+export const DEAL_TIMING = {
+  /** Time between one card leaving the deck and the next. */
+  perCard: 45,
+  /** How long one card takes to reach its seat. */
+  flight: 380,
+  /** Pause after the last card lands, before your hand turns over. */
+  pause: 120,
+  /** Your cards turning face up. */
+  flip: 400,
+} as const;
+
+/** When your hand turns over, and when the deal is finished (ms from the start). */
+export function dealTimeline(cards: number): { flipAt: number; total: number } {
+  const flipAt =
+    Math.max(cards - 1, 0) * DEAL_TIMING.perCard + DEAL_TIMING.flight + DEAL_TIMING.pause;
+  return { flipAt, total: flipAt + DEAL_TIMING.flip };
+}
+
 /* ---------- Avatars ---------- */
 
 /** Pictures people can choose for themselves (files in /public/avatars). */

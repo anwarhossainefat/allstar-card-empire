@@ -17,6 +17,7 @@ import { TopBar } from '../../ui/TopBar';
 import { PORTRAIT_PHONE_QUERY, useMediaQuery } from '../../ui/gameMode';
 import { RotateNotice } from '../../ui/RotateNotice';
 import { sound, useSoundOn } from '../../ui/sound';
+import { DealAnimation, arrivalTime, useDeal, type Deal } from './DealAnimation';
 import { REDEAL_TEXT } from './rulesText';
 import './table.css';
 
@@ -80,12 +81,15 @@ export function CallBridgeTable({
   const n = view.config.players;
   const setPaused = controller.setPaused;
 
+  const { deal, animated: dealtWithAnimation, skip: skipDeal } = useDeal(view);
+  const dealing = deal !== null;
+
   useEffect(() => {
-    setPaused?.(showScores || confirmLeave || upright);
-  }, [setPaused, showScores, confirmLeave, upright]);
+    setPaused?.(showScores || confirmLeave || upright || dealing);
+  }, [setPaused, showScores, confirmLeave, upright, dealing]);
 
   const secondsLeft = useSecondsLeft(controller.turnDeadline ?? null);
-  useTableSounds(view, me, holding);
+  useTableSounds(view, me, holding, dealing);
   const sweep = useTrickSweep(view, holding, me ?? 0);
 
   const roundLabel =
@@ -108,8 +112,8 @@ export function CallBridgeTable({
         <div className="game-bar">
           <span className="round-label">{roundLabel}</span>
           <p className="game-status" role="status" aria-live="polite">
-            {statusText(view, names, me, holding)}
-            {secondsLeft !== null && view.turn === me ? (
+            {dealing ? 'Dealing the cards…' : statusText(view, names, me, holding)}
+            {secondsLeft !== null && view.turn === me && !dealing ? (
               <span className={`status-timer${secondsLeft <= 5 ? ' status-timer-low' : ''}`}>
                 {' '}
                 {secondsLeft}s
@@ -140,7 +144,8 @@ export function CallBridgeTable({
               avatar={controller.avatars[seat] ?? ''}
               isYou={seat === me}
               note={controller.seatNotes?.[seat] ?? null}
-              secondsLeft={view.turn === seat ? secondsLeft : null}
+              secondsLeft={view.turn === seat && !dealing ? secondsLeft : null}
+              dealing={dealing}
             />
           ))}
 
@@ -180,11 +185,30 @@ export function CallBridgeTable({
             ))}
           </div>
 
-          {view.callOptions.length > 0 ? <CallPanel view={view} onCall={controller.call} /> : null}
+          {view.callOptions.length > 0 && !dealing ? (
+            <CallPanel view={view} onCall={controller.call} />
+          ) : null}
+
+          {deal ? (
+            <DealAnimation
+              key={deal.key}
+              deal={deal}
+              bottom={bottom}
+              seatAngle={seatAngle}
+              onSkip={skipDeal}
+            />
+          ) : null}
         </div>
 
         {me !== null ? (
-          <Hand view={view} me={me} holding={holding} onPlay={controller.play} />
+          <Hand
+            view={view}
+            me={me}
+            holding={holding}
+            deal={deal}
+            dealtWithAnimation={dealtWithAnimation}
+            onPlay={controller.play}
+          />
         ) : (
           <p className="watching-note">You're watching this game.</p>
         )}
@@ -304,13 +328,26 @@ interface SeatProps {
   note: SeatNote;
   /** Turn timer for this seat, if running. */
   secondsLeft: number | null;
+  /** Cards are still being dealt: nobody is on turn yet. */
+  dealing: boolean;
 }
 
-function Seat({ view, seat, position, name, avatar, isYou, note, secondsLeft }: SeatProps) {
+function Seat({
+  view,
+  seat,
+  position,
+  name,
+  avatar,
+  isYou,
+  note,
+  secondsLeft,
+  dealing,
+}: SeatProps) {
   const angle = seatAngle(position, view.config.players);
   const style = { '--cos': Math.cos(angle), '--sin': Math.sin(angle) } as CSSProperties;
   const call = view.calls[seat];
-  const isTurn = view.turn === seat && (view.phase === 'calling' || view.phase === 'playing');
+  const isTurn =
+    !dealing && view.turn === seat && (view.phase === 'calling' || view.phase === 'playing');
   const sideOff = view.sideOff[seat];
 
   return (
@@ -356,7 +393,7 @@ function Seat({ view, seat, position, name, avatar, isYou, note, secondsLeft }: 
             </>
           )}
         </span>
-        {sideOff && view.config.sideOffAnnouncement ? (
+        {sideOff && view.config.sideOffAnnouncement && !dealing ? (
           <span className="seat-flag">Side off</span>
         ) : null}
       </div>
@@ -421,11 +458,17 @@ function Hand({
   view,
   me,
   holding,
+  deal,
+  dealtWithAnimation,
   onPlay,
 }: {
   view: CallBridgeView;
   me: number;
   holding: boolean;
+  /** While cards are being dealt: your cards arrive face down, then turn over. */
+  deal: Deal | null;
+  /** This hand came in with the deal animation (so the quick fly-in is not repeated). */
+  dealtWithAnimation: boolean;
   onPlay: (card: CardId) => void;
 }) {
   const cards = sortHand(view.hand.map(parseCard));
@@ -438,11 +481,32 @@ function Hand({
       {/* A new key each deal re-mounts the cards, which replays the deal animation. */}
       <ul
         key={`deal-${view.round}-${view.redeals.length}`}
-        className="hand-row"
+        className={`hand-row${deal ? ' hand-row-dealing' : dealtWithAnimation ? ' hand-row-dealt' : ''}`}
         aria-label={`Your hand, ${count} cards`}
       >
         {cards.map((card, i) => {
           const id = cardId(card);
+          if (deal) {
+            const style = {
+              '--i': i,
+              '--arrive': `${arrivalTime(deal, me, i)}ms`,
+              '--flip': `${deal.flipAt}ms`,
+            } as CSSProperties;
+            return (
+              <li key={id} className="hand-slot" style={style}>
+                <div className="deal-arrive">
+                  <div className="deal-turn">
+                    <div className="deal-turn-face">
+                      <PlayingCard card={card} />
+                    </div>
+                    <div className="deal-turn-back">
+                      <PlayingCard faceDown />
+                    </div>
+                  </div>
+                </div>
+              </li>
+            );
+          }
           const playable = yourTurn && legal.has(id);
           return (
             <li key={id} className="hand-slot" style={{ '--i': i } as CSSProperties}>
@@ -636,7 +700,12 @@ function useSecondsLeft(deadline: number | null): number | null {
 }
 
 /** Plays sounds when things happen at the table. */
-function useTableSounds(view: CallBridgeView, me: number | null, holding: boolean) {
+function useTableSounds(
+  view: CallBridgeView,
+  me: number | null,
+  holding: boolean,
+  dealing: boolean,
+) {
   const previous = useRef<{
     round: number;
     redeals: number;
@@ -651,10 +720,12 @@ function useTableSounds(view: CallBridgeView, me: number | null, holding: boolea
       me !== null &&
       view.turn === me &&
       !holding &&
+      !dealing &&
       (view.phase === 'calling' || view.phase === 'playing');
     const p = previous.current;
     if (!p || view.round !== p.round || view.redeals.length !== p.redeals) {
-      if (view.phase === 'calling') sound.deal(view.hand.length || 13);
+      // The deal animation makes its own sounds, one per card.
+      if (view.phase === 'calling' && !dealing) sound.deal(view.hand.length || 13);
     } else if (view.played.length > p.played) {
       sound.card();
     }
@@ -672,7 +743,7 @@ function useTableSounds(view: CallBridgeView, me: number | null, holding: boolea
       myTurn,
       phase: view.phase,
     };
-  }, [view, me, holding]);
+  }, [view, me, holding, dealing]);
 }
 
 interface Sweep {

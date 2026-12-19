@@ -102,7 +102,17 @@ export const sound = {
     const ac = audio();
     if (ac) burst(ac, ac.currentTime, 0.07, 1900, 0.32, 0.9);
   },
-  /** Cards being dealt. */
+  /** One card leaving the deck during the deal animation. */
+  dealCard() {
+    const ac = audio();
+    if (ac) burst(ac, ac.currentTime, 0.045, 2600, 0.07, 1.2);
+  },
+  /** Your hand turning face up. */
+  flip() {
+    const ac = audio();
+    if (ac) burst(ac, ac.currentTime, 0.12, 1400, 0.12, 0.7);
+  },
+  /** Cards being dealt (quick version, without the animation). */
   deal(cards: number) {
     const ac = audio();
     if (!ac) return;
