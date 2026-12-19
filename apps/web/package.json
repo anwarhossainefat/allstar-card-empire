@@ -11,6 +11,7 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
+    "@ace/call-bridge": "workspace:*",
     "@ace/engine-core": "workspace:*",
     "@fontsource-variable/bodoni-moda": "^5.3.1",
     "@fontsource-variable/work-sans": "^5.3.1",

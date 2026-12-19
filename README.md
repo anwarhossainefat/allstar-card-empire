@@ -10,11 +10,14 @@ allstar-card-empire/
 │   ├── web/            React website (Vite)
 │   └── server/         Cloudflare Worker: serves the website, the API and game rooms
 ├── packages/
-│   └── engine-core/    Cards, decks, seeded shuffle, dealing, the game plugin contract
+│   ├── engine-core/    Cards, decks, seeded shuffle, dealing, the game plugin contract
+│   └── games/
+│       └── call-bridge/  Call Bridge rules (all regional presets) and the computer player
+├── docs/rules/         Plain-language rules for each game
 └── .github/workflows/  CI: type-check, lint, test and build on every push
 ```
 
-Each future game (Call Bridge, Spades, Hearts, 29) gets its own folder under `packages/games/`.
+Each game gets its own folder under `packages/games/`.
 
 ## Everyday commands
 
@@ -40,7 +43,7 @@ Stop `pnpm dev` with **Control + C**.
 ## Roadmap
 
 - [x] Phase 0: foundation, card design, first deploy
-- [ ] Phase 1: Call Bridge vs AI
+- [x] Phase 1: Call Bridge vs AI (International, Bangladesh classic and Custom rules, 3–6 players)
 - [ ] Phase 2: online multiplayer rooms with invite links
 - [ ] Phase 3: polish (animations, sounds, mobile)
 - [ ] Phase 4+: Spades, Hearts, 29, Judgement
