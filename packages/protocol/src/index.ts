@@ -16,8 +16,8 @@ import type { CardId } from '@ace/engine-core';
 /* ---------- Browser -> room ---------- */
 
 export type ClientMessage =
-  /** First message after connecting: who you are. */
-  | { type: 'hello'; playerId: string; name: string }
+  /** First message after connecting: who you are and how you look. */
+  | { type: 'hello'; playerId: string; name: string; avatar: HumanAvatar }
   /** Lobby: move to an empty seat. */
   | { type: 'sit'; seat: number }
   /** Lobby, host only: change the rules or table size. */
@@ -51,11 +51,47 @@ export const DEFAULT_ROOM_OPTIONS: RoomOptions = { turnSeconds: null, botLevel: 
 /** Quick reactions. Sent as an index, so nobody can send arbitrary text. */
 export const REACTIONS = ['👍', '👏', '😂', '😮', '😅', '😡', '🔥', '🙏'] as const;
 
+/* ---------- Avatars ---------- */
+
+/** Pictures people can choose for themselves (files in /public/avatars). */
+export const HUMAN_AVATARS = [
+  'man-classic',
+  'man-bearded',
+  'man-curly',
+  'man-glasses',
+  'man-elder',
+  'man-flatcap',
+  'man-king',
+  'woman-wavy',
+  'woman-hijab',
+  'woman-bun',
+  'woman-glasses',
+  'woman-braid',
+  'woman-elder',
+  'woman-queen',
+] as const;
+export type HumanAvatar = (typeof HUMAN_AVATARS)[number];
+
+/** Computer players look different for each strength. */
+export const BOT_AVATARS: Readonly<Record<BotLevel, string>> = {
+  easy: 'bot-easy',
+  normal: 'bot-normal',
+  hard: 'bot-hard',
+};
+
+export const DEFAULT_AVATAR: HumanAvatar = 'man-classic';
+
+export function isHumanAvatar(value: unknown): value is HumanAvatar {
+  return typeof value === 'string' && (HUMAN_AVATARS as readonly string[]).includes(value);
+}
+
 /* ---------- Room -> browser ---------- */
 
 export interface SeatView {
   kind: 'human' | 'bot' | 'empty';
   name: string | null;
+  /** Avatar id (a human's choice, or the computer player's look); null for an empty seat. */
+  avatar: string | null;
   connected: boolean;
   /** A human who is offline mid-game: a computer player is covering for them. */
   away: boolean;
@@ -214,7 +250,13 @@ export function parseClientMessage(raw: string): ClientMessage | null {
       return typeof data.playerId === 'string' &&
         PLAYER_ID_PATTERN.test(data.playerId) &&
         typeof data.name === 'string'
-        ? { type: 'hello', playerId: data.playerId, name: data.name }
+        ? {
+            type: 'hello',
+            playerId: data.playerId,
+            name: data.name,
+            // Older pages don't send an avatar; anything unknown gets the default.
+            avatar: isHumanAvatar(data.avatar) ? data.avatar : DEFAULT_AVATAR,
+          }
         : null;
     case 'sit':
       return isInt(data.seat) ? { type: 'sit', seat: data.seat } : null;

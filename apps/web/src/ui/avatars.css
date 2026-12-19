@@ -1,0 +1,73 @@
+/* The pictures are square with the circle in the lower part, leaving room for crowns. */
+.avatar {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.avatar-picker {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.avatar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  margin: 6px 0 14px;
+}
+
+.avatar-choice {
+  position: relative;
+  display: block;
+  border-radius: 50%;
+  cursor: pointer;
+  transition: transform 120ms ease-out;
+}
+
+.avatar-choice input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.avatar-choice .avatar {
+  opacity: 0.62;
+  filter: saturate(0.7);
+  transition:
+    opacity 120ms,
+    filter 120ms;
+}
+
+.avatar-choice:hover .avatar {
+  opacity: 0.9;
+  filter: none;
+}
+
+.avatar-choice-on {
+  transform: scale(1.12);
+}
+
+.avatar-choice-on .avatar {
+  opacity: 1;
+  filter: drop-shadow(0 0 6px rgb(240 201 122 / 0.9));
+}
+
+.avatar-choice:has(input:focus-visible) {
+  outline: 2px solid var(--stock);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .avatar-choice,
+  .avatar-choice .avatar {
+    transition: none;
+  }
+}

@@ -75,11 +75,11 @@
   left: calc(50% + var(--seat-rx) * var(--cos));
   top: calc(50% + var(--seat-ry) * var(--sin));
   transform: translate(-50%, -50%);
-  display: grid;
-  justify-items: center;
-  gap: 2px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   min-width: 104px;
-  padding: 7px 12px;
+  padding: 6px 14px 6px 6px;
   border-radius: 10px;
   background: rgb(20 4 9 / 0.78);
   box-shadow: inset 0 0 0 1px rgb(246 236 217 / 0.12);
@@ -92,6 +92,30 @@
   box-shadow:
     inset 0 0 0 2px var(--brass),
     0 0 18px rgb(212 168 75 / 0.35);
+}
+
+.seat-info {
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+  text-align: left;
+}
+
+/* The picture's circle sits low in a square image (room for crowns), so it rises above the badge. */
+.seat-avatar {
+  flex: none;
+  width: 50px;
+  margin: -14px 0 -4px;
+  filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.45));
+}
+
+.seat-turn .seat-avatar {
+  filter: drop-shadow(0 0 7px rgb(240 201 122 / 0.95));
+}
+
+.note-icon {
+  display: inline-flex;
+  color: #f0c97a;
 }
 
 .seat-name {
@@ -162,12 +186,6 @@
   z-index: 2;
   animation: trick-in 220ms ease-out both;
   filter: drop-shadow(0 3px 4px rgb(20 2 6 / 0.45));
-}
-
-.trick-card svg {
-  display: block;
-  width: 100%;
-  height: auto;
 }
 
 .trick-card-won {
@@ -305,12 +323,6 @@
     transform 120ms ease-out,
     opacity 120ms;
   filter: drop-shadow(0 2px 3px rgb(20 2 6 / 0.4));
-}
-
-.hand-btn svg {
-  display: block;
-  width: 100%;
-  height: auto;
 }
 
 .hand-btn:disabled {
@@ -461,7 +473,13 @@
 @media (max-width: 760px) {
   .seat {
     min-width: 0;
-    padding: 5px 9px;
+    gap: 6px;
+    padding: 4px 10px 4px 4px;
+  }
+
+  .seat-avatar {
+    width: 40px;
+    margin: -11px 0 -3px;
   }
 
   .seat-name {
@@ -518,9 +536,24 @@
   }
 
   .seat {
-    padding: 3px 8px;
-    gap: 0;
+    padding: 2px 8px 2px 3px;
+    gap: 5px;
     border-radius: 8px;
+  }
+
+  .seat-info {
+    gap: 0;
+  }
+
+  .seat-avatar {
+    width: 32px;
+    margin: -8px 0 -2px;
+  }
+
+  .note-icon svg,
+  .note-chip svg {
+    width: 12px;
+    height: 12px;
   }
 
   .seat-name {
@@ -615,6 +648,9 @@
 /* ---------- Online extras ---------- */
 
 .note-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
   font-size: 0.625rem;
   font-weight: 700;
   letter-spacing: 0.04em;

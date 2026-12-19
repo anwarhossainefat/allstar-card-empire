@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { BOT_LEVELS, BOT_LEVEL_NAMES, PRESET_NAMES, detectPreset } from '@ace/call-bridge';
 import {
+  BOT_AVATARS,
   REACTIONS,
   ROOM_CODE_PATTERN,
   TURN_TIMER_OPTIONS,
@@ -9,7 +10,9 @@ import {
   type RoomView,
 } from '@ace/protocol';
 import { navigate } from '../../router';
-import { getSavedName, inviteLink, saveName } from '../../net/session';
+import { getSavedAvatar, getSavedName, inviteLink, saveAvatar, saveName } from '../../net/session';
+import { Avatar, ComputerIcon } from '../../ui/Avatar';
+import { AvatarPicker } from '../../ui/AvatarPicker';
 import { useOnlineRoom, type ConnectionStatus, type Reaction } from '../../net/useOnlineRoom';
 import { TopBar } from '../../ui/TopBar';
 import { enterGameMode, exitGameMode } from '../../ui/gameMode';
@@ -181,6 +184,12 @@ function Lobby({ room, status, send, onLeave }: RoomProps) {
                     className={i === room.you ? 'lobby-seat lobby-seat-you' : 'lobby-seat'}
                   >
                     <span className="lobby-seat-number">{i + 1}</span>
+                    <Avatar
+                      id={seat.avatar ?? BOT_AVATARS[room.options.botLevel]}
+                      className={
+                        seat.kind === 'human' ? 'lobby-avatar' : 'lobby-avatar lobby-avatar-bot'
+                      }
+                    />
                     {seat.kind === 'human' ? (
                       <span className="lobby-seat-name">
                         {seat.name}
@@ -190,7 +199,7 @@ function Lobby({ room, status, send, onLeave }: RoomProps) {
                       </span>
                     ) : (
                       <span className="lobby-seat-empty">
-                        Empty: a computer player will sit here
+                        <ComputerIcon /> Empty: a computer player will sit here
                       </span>
                     )}
                     {seat.kind === 'empty' ? (
@@ -325,9 +334,10 @@ function OnlineTable({
   const controller: TableController = {
     view: game,
     names: room.seats.map((s) => s.name ?? 'Empty seat'),
+    avatars: room.seats.map((s) => s.avatar ?? BOT_AVATARS[room.options.botLevel]),
     me: room.you,
     holding: room.holding,
-    seatNotes: room.seats.map((s) => (s.kind === 'bot' ? 'CPU' : s.away ? 'Away' : null)),
+    seatNotes: room.seats.map((s) => (s.kind === 'bot' ? 'bot' : s.away ? 'away' : null)),
     canEnd: room.isHost,
     turnDeadline,
     reactions:
@@ -386,6 +396,7 @@ function OnlineTable({
 
 function JoinForm({ code, onJoin }: { code: string; onJoin: (name: string) => void }) {
   const [name, setName] = useState('');
+  const [avatar, setAvatar] = useState(getSavedAvatar);
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const clean = cleanNickname(name);
@@ -410,6 +421,13 @@ function JoinForm({ code, onJoin }: { code: string; onJoin: (name: string) => vo
             autoComplete="nickname"
             autoFocus
             onChange={(e) => setName(e.target.value)}
+          />
+          <AvatarPicker
+            value={avatar}
+            onChange={(a) => {
+              setAvatar(a);
+              saveAvatar(a);
+            }}
           />
           <button
             type="submit"

@@ -152,3 +152,18 @@
   padding-left: 1.2em;
   color: var(--on-felt-muted);
 }
+
+.lobby-avatar {
+  flex: none;
+  width: 46px;
+  margin: -8px 0 -4px;
+}
+
+.lobby-avatar-bot {
+  opacity: 0.55;
+}
+
+.lobby-seat-empty svg {
+  vertical-align: -3px;
+  margin-right: 4px;
+}

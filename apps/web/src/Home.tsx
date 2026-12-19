@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { Hand } from './cards/Hand';
-import { SuitIcon } from './cards/SuitShape';
 import { useServerHealth } from './net/useServerHealth';
 import { JoinByCode } from './JoinByCode';
 import { dealDemo, type DemoMode } from './demo';
@@ -59,9 +58,13 @@ export function Home() {
     <div className="page">
       <header className="topbar">
         <a className="brand" href="/" aria-label="Allstar Card Empire home">
-          <span className="brand-mark" aria-hidden="true">
-            <SuitIcon suit="S" />
-          </span>
+          <img
+            className="brand-mark"
+            src="/brand/crest-small.webp"
+            alt=""
+            width={112}
+            height={112}
+          />
           <span className="brand-name">Allstar Card Empire</span>
         </a>
         <p className={`health health-${health}`} role="status">
@@ -72,6 +75,13 @@ export function Home() {
 
       <main>
         <section className="hero" aria-labelledby="hero-title">
+          <img
+            className="hero-crest"
+            src="/brand/crest.webp"
+            alt="Allstar Card Empire crest: ACE under a jewelled crown"
+            width={640}
+            height={640}
+          />
           <div className="hero-copy">
             <h1 id="hero-title">All cards, everyone.</h1>
             <p className="lede">

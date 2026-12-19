@@ -22,9 +22,12 @@ import {
   type CallBridgeState,
 } from '@ace/call-bridge';
 import {
+  BOT_AVATARS,
+  DEFAULT_AVATAR,
   DEFAULT_ROOM_OPTIONS,
   cleanNickname,
   type ClientMessage,
+  type HumanAvatar,
   type RoomOptions,
   type RoomPhase,
   type RoomView,
@@ -48,6 +51,8 @@ const BOT_NAMES = ['Rafi', 'Nadia', 'Tanvir', 'Mitu', 'Sabbir', 'Lina', 'Arif', 
 
 export interface Member {
   name: string;
+  /** Rooms saved before avatars existed have none (shown as the default). */
+  avatar?: HumanAvatar;
   connected: boolean;
   /** When they went offline (null while connected). */
   disconnectedAt: number | null;
@@ -129,10 +134,19 @@ function touch(room: RoomState, now: number): RoomState {
 /* ---------- Connections ---------- */
 
 /** Someone opened the room (or reconnected). In the lobby they get the first free seat. */
-export function join(room: RoomState, playerId: string, rawName: string, now: number): RoomState {
+export function join(
+  room: RoomState,
+  playerId: string,
+  rawName: string,
+  now: number,
+  avatar: HumanAvatar = DEFAULT_AVATAR,
+): RoomState {
   const name = cleanNickname(rawName);
   if (!name) throw new RoomError('Please choose a nickname.');
-  const members = { ...room.members, [playerId]: { name, connected: true, disconnectedAt: null } };
+  const members = {
+    ...room.members,
+    [playerId]: { name, avatar, connected: true, disconnectedAt: null },
+  };
   let seats = room.seats;
   if (!room.game && seatOf(room, playerId) === null) {
     const free = seats.indexOf(null);
@@ -432,14 +446,22 @@ export function viewFor(room: RoomState, playerId: string | null, now: number): 
     if (id === null) {
       const botName = room.botNames[seat] ?? null;
       return playing && botName
-        ? { kind: 'bot', name: botName, connected: true, away: false, host: false }
-        : { kind: 'empty', name: null, connected: false, away: false, host: false };
+        ? {
+            kind: 'bot',
+            name: botName,
+            avatar: BOT_AVATARS[room.options.botLevel],
+            connected: true,
+            away: false,
+            host: false,
+          }
+        : { kind: 'empty', name: null, avatar: null, connected: false, away: false, host: false };
     }
     const member = room.members[id];
     const connected = member?.connected ?? false;
     return {
       kind: 'human',
       name: member?.name ?? 'Player',
+      avatar: member?.avatar ?? DEFAULT_AVATAR,
       connected,
       away: playing && !connected,
       host: id === room.hostId,

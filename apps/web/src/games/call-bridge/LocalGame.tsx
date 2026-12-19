@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { BOT_AVATARS } from '@ace/protocol';
+import { getSavedAvatar } from '../../net/session';
 import type { GameSession } from '../../App';
 import { navigate } from '../../router';
 import { exitGameMode } from '../../ui/gameMode';
@@ -19,6 +21,10 @@ export function LocalGame({
   const controller: TableController = {
     view: game.view,
     names: game.names,
+    avatars: game.names.map((_, seat) =>
+      seat === HUMAN_SEAT ? getSavedAvatar() : BOT_AVATARS[session.botLevel],
+    ),
+    seatNotes: game.names.map((_, seat) => (seat === HUMAN_SEAT ? null : 'bot')),
     me: HUMAN_SEAT,
     holding: game.holding,
     canEnd: true,

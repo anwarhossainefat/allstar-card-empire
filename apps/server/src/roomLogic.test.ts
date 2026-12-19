@@ -257,6 +257,30 @@ describe('room options', () => {
   });
 });
 
+describe('avatars', () => {
+  it('shows the avatar each player chose, and computer players by strength', () => {
+    let room = createRoom('ACE777', HOST, T0, makeConfig('bangladesh', 4, 5), {
+      turnSeconds: null,
+      botLevel: 'hard',
+    });
+    room = join(room, HOST, 'Anwar', T0, 'man-king');
+    room = join(room, FRIEND, 'Nadia', T0, 'woman-hijab');
+    room = join(room, OTHER, 'Rahim', T0); // older page: no avatar sent
+    let seats = viewFor(room, HOST, T0).seats;
+    expect(seats.map((s) => s.avatar)).toEqual(['man-king', 'woman-hijab', 'man-classic', null]);
+    room = send(room, HOST, { type: 'start' });
+    seats = viewFor(room, HOST, T0).seats;
+    expect(seats[3]).toMatchObject({ kind: 'bot', avatar: 'bot-hard' });
+  });
+
+  it('uses the new avatar when a player reconnects with one', () => {
+    let room = lobbyWithThree();
+    room = disconnect(room, FRIEND, T0);
+    room = join(room, FRIEND, 'Efat', T0 + 10, 'woman-queen');
+    expect(viewFor(room, FRIEND, T0 + 10).seats[1]?.avatar).toBe('woman-queen');
+  });
+});
+
 describe('housekeeping', () => {
   it('schedules nothing for an idle lobby with people in it', () => {
     expect(nextWake(lobbyWithThree())).toBeNull();

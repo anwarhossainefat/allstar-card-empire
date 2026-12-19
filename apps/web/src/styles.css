@@ -96,18 +96,11 @@ code {
 }
 
 .brand-mark {
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 46px;
-  border-radius: 5px;
-  background: var(--stock);
-  box-shadow: inset 0 0 0 1.5px var(--brass);
-}
-
-.brand-mark svg {
-  width: 20px;
-  fill: var(--felt);
+  display: block;
+  width: 52px;
+  height: 52px;
+  margin: -4px 0;
+  filter: drop-shadow(0 2px 4px rgb(0 0 0 / 0.4));
 }
 
 .brand-name {
@@ -144,7 +137,34 @@ code {
 /* ---------- Hero / table ---------- */
 
 .hero {
-  padding: clamp(24px, 6vw, 72px) 0 clamp(32px, 6vw, 64px);
+  display: grid;
+  grid-template-columns: minmax(180px, 320px) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(20px, 4vw, 56px);
+  padding: clamp(24px, 5vw, 64px) 0 clamp(32px, 6vw, 64px);
+}
+
+.hero-crest {
+  display: block;
+  width: 100%;
+  height: auto;
+  filter: drop-shadow(0 12px 28px rgb(0 0 0 / 0.5));
+}
+
+@media (max-width: 720px) {
+  .hero {
+    grid-template-columns: 1fr;
+    justify-items: center;
+    text-align: center;
+  }
+
+  .hero-crest {
+    max-width: 260px;
+  }
+
+  .hero-actions {
+    justify-content: center;
+  }
 }
 
 .hero-copy {
@@ -382,19 +402,16 @@ code {
   color: var(--on-felt-muted);
 }
 
-/* ---------- Card text (used inside the SVG cards) ---------- */
+/* ---------- Playing cards (images) ---------- */
 
-.card-index,
-.card-court {
-  font-family: var(--font-display);
-  font-weight: 700;
-  font-variation-settings: 'opsz' 28;
-}
-
-.card-monogram {
-  font-family: var(--font-display);
-  font-weight: 700;
-  letter-spacing: 0.08em;
+.playing-card {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 731 / 1022;
+  user-select: none;
+  -webkit-user-drag: none;
+  pointer-events: none;
 }
 
 /* ---------- Small screens ---------- */

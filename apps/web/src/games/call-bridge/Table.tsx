@@ -11,6 +11,7 @@ import {
   type PlayedCard,
 } from '@ace/call-bridge';
 import { PlayingCard } from '../../cards/PlayingCard';
+import { Avatar, ComputerIcon } from '../../ui/Avatar';
 import { Modal } from '../../ui/Modal';
 import { TopBar } from '../../ui/TopBar';
 import { PORTRAIT_PHONE_QUERY, useMediaQuery } from '../../ui/gameMode';
@@ -26,12 +27,14 @@ import './table.css';
 export interface TableController {
   view: CallBridgeView;
   names: string[];
+  /** Avatar id per seat. */
+  avatars: string[];
   /** Your seat, or null if you're watching. */
   me: number | null;
   /** A finished trick is on display. */
   holding: boolean;
-  /** Short tag beside a seat name: "CPU" for computer players, "Away" for offline players. */
-  seatNotes?: (string | null)[];
+  /** Marks a seat played by the computer, or a player who is offline. */
+  seatNotes?: SeatNote[];
   /** Only the host (or you, offline) can end an open-ended game. */
   canEnd: boolean;
   call: (value: number) => void;
@@ -49,6 +52,8 @@ export interface TableController {
     send: (emoji: number) => void;
   };
 }
+
+export type SeatNote = 'bot' | 'away' | null;
 
 interface TableProps {
   controller: TableController;
@@ -132,6 +137,7 @@ export function CallBridgeTable({
               seat={seat}
               position={(seat - bottom + n) % n}
               name={name}
+              avatar={controller.avatars[seat] ?? ''}
               isYou={seat === me}
               note={controller.seatNotes?.[seat] ?? null}
               secondsLeft={view.turn === seat ? secondsLeft : null}
@@ -293,13 +299,14 @@ interface SeatProps {
   seat: number;
   position: number;
   name: string;
+  avatar: string;
   isYou: boolean;
-  note: string | null;
+  note: SeatNote;
   /** Turn timer for this seat, if running. */
   secondsLeft: number | null;
 }
 
-function Seat({ view, seat, position, name, isYou, note, secondsLeft }: SeatProps) {
+function Seat({ view, seat, position, name, avatar, isYou, note, secondsLeft }: SeatProps) {
   const angle = seatAngle(position, view.config.players);
   const style = { '--cos': Math.cos(angle), '--sin': Math.sin(angle) } as CSSProperties;
   const call = view.calls[seat];
@@ -308,46 +315,51 @@ function Seat({ view, seat, position, name, isYou, note, secondsLeft }: SeatProp
 
   return (
     <div className={`seat${isTurn ? ' seat-turn' : ''}${isYou ? ' seat-you' : ''}`} style={style}>
-      <span className="seat-name">
-        {isYou ? youLabel(name) : name}
-        {view.dealer === seat ? (
-          <span className="dealer-chip" title="Dealer">
-            D
-          </span>
-        ) : null}
-        {note ? (
-          <span
-            className="note-chip"
-            title={note === 'CPU' ? 'Computer player' : 'Offline: the computer is playing for them'}
-          >
-            {note}
-          </span>
-        ) : null}
-        {secondsLeft !== null && isTurn ? (
-          <span className={`timer-chip${secondsLeft <= 5 ? ' timer-chip-low' : ''}`}>
-            {secondsLeft}s
-          </span>
-        ) : null}
-      </span>
-      <span className="seat-stats">
-        {call === null || call === undefined ? (
-          isTurn && view.phase === 'calling' ? (
-            'Thinking…'
+      {avatar ? <Avatar id={avatar} className="seat-avatar" /> : null}
+      <div className="seat-info">
+        <span className="seat-name">
+          {isYou ? youLabel(name) : name}
+          {view.dealer === seat ? (
+            <span className="dealer-chip" title="Dealer">
+              D
+            </span>
+          ) : null}
+          {note === 'bot' ? (
+            <span className="note-icon" title="Computer player" aria-label="Computer player">
+              <ComputerIcon />
+            </span>
+          ) : note === 'away' ? (
+            <span className="note-chip" title="Offline: the computer is playing for them">
+              <ComputerIcon />
+              Away
+            </span>
+          ) : null}
+          {secondsLeft !== null && isTurn ? (
+            <span className={`timer-chip${secondsLeft <= 5 ? ' timer-chip-low' : ''}`}>
+              {secondsLeft}s
+            </span>
+          ) : null}
+        </span>
+        <span className="seat-stats">
+          {call === null || call === undefined ? (
+            isTurn && view.phase === 'calling' ? (
+              'Thinking…'
+            ) : (
+              'No call yet'
+            )
           ) : (
-            'No call yet'
-          )
-        ) : (
-          <>
-            Call <strong>{call}</strong>
-            {isBigCall(call, view.config) ? <span className="big-chip">13</span> : null}
-            <span className="seat-sep" aria-hidden="true" />
-            Won <strong>{view.tricksWon[seat]}</strong>
-          </>
-        )}
-      </span>
-      {sideOff && view.config.sideOffAnnouncement ? (
-        <span className="seat-flag">Side off</span>
-      ) : null}
+            <>
+              Call <strong>{call}</strong>
+              {isBigCall(call, view.config) ? <span className="big-chip">13</span> : null}
+              <span className="seat-sep" aria-hidden="true" />
+              Won <strong>{view.tricksWon[seat]}</strong>
+            </>
+          )}
+        </span>
+        {sideOff && view.config.sideOffAnnouncement ? (
+          <span className="seat-flag">Side off</span>
+        ) : null}
+      </div>
     </div>
   );
 }

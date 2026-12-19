@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { REACTIONS, type ClientMessage, type RoomView, type ServerMessage } from '@ace/protocol';
-import { getPlayerId } from './session';
+import { getPlayerId, getSavedAvatar } from './session';
 
 export type ConnectionStatus =
   | 'connecting'
@@ -55,7 +55,14 @@ export function useOnlineRoom(code: string, name: string | null) {
       ws.addEventListener('open', () => {
         retries = 0;
         setStatus('open');
-        ws.send(JSON.stringify({ type: 'hello', playerId: getPlayerId(), name }));
+        ws.send(
+          JSON.stringify({
+            type: 'hello',
+            playerId: getPlayerId(),
+            name,
+            avatar: getSavedAvatar(),
+          }),
+        );
         heartbeat = setInterval(() => {
           if (ws.readyState === WebSocket.OPEN) ws.send('ping');
         }, HEARTBEAT_MS);

@@ -118,7 +118,7 @@ export class GameRoom extends DurableObject<Env> {
       }
       if (msg.type === 'hello') {
         ws.serializeAttachment({ playerId: msg.playerId } satisfies Attachment);
-        this.room = join(this.room, msg.playerId, msg.name, now);
+        this.room = join(this.room, msg.playerId, msg.name, now, msg.avatar);
       } else {
         if (!attachment.playerId) throw new RoomError('Join the room first.');
         this.room = handleMessage(this.room, attachment.playerId, msg, now);

@@ -14,7 +14,14 @@ import {
 import { cleanNickname } from '@ace/protocol';
 import { TopBar } from '../../ui/TopBar';
 import { navigate, storage } from '../../router';
-import { createOnlineRoom, getSavedName, saveName } from '../../net/session';
+import {
+  createOnlineRoom,
+  getSavedAvatar,
+  getSavedName,
+  saveAvatar,
+  saveName,
+} from '../../net/session';
+import { AvatarPicker } from '../../ui/AvatarPicker';
 import { Field, RulesForm, Segmented } from './RulesForm';
 import { describeRules } from './rulesText';
 import { enterGameMode } from '../../ui/gameMode';
@@ -48,6 +55,7 @@ interface SetupProps {
 export function CallBridgeSetup({ onStart }: SetupProps) {
   const [config, setConfig] = useState<CallBridgeConfig>(loadSettings);
   const [name, setName] = useState(getSavedName);
+  const [avatar, setAvatar] = useState(getSavedAvatar);
   const [level, setLevel] = useState<BotLevel>(loadLevel);
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -143,6 +151,13 @@ export function CallBridgeSetup({ onStart }: SetupProps) {
               placeholder="e.g. Anwar"
               autoComplete="nickname"
               onChange={(e) => setName(e.target.value)}
+            />
+            <AvatarPicker
+              value={avatar}
+              onChange={(a) => {
+                setAvatar(a);
+                saveAvatar(a);
+              }}
             />
             <div className="start-buttons">
               <button type="button" className="btn btn-primary btn-large" onClick={playComputer}>

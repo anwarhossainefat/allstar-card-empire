@@ -1,9 +1,16 @@
 import type { CallBridgeConfig } from '@ace/call-bridge';
-import { randomPlayerId, type RoomOptions } from '@ace/protocol';
+import {
+  DEFAULT_AVATAR,
+  isHumanAvatar,
+  randomPlayerId,
+  type HumanAvatar,
+  type RoomOptions,
+} from '@ace/protocol';
 import { storage } from '../router';
 
 const PLAYER_ID_KEY = 'ace.playerId';
 const NAME_KEY = 'ace.playerName';
+const AVATAR_KEY = 'ace.avatar';
 
 let memoryId: string | null = null;
 
@@ -25,6 +32,15 @@ export function getSavedName(): string {
 
 export function saveName(name: string): void {
   storage.set(NAME_KEY, name.trim());
+}
+
+export function getSavedAvatar(): HumanAvatar {
+  const saved = storage.get<unknown>(AVATAR_KEY, null);
+  return isHumanAvatar(saved) ? saved : DEFAULT_AVATAR;
+}
+
+export function saveAvatar(avatar: HumanAvatar): void {
+  storage.set(AVATAR_KEY, avatar);
 }
 
 /** Creates an online room on the server and returns its code. */

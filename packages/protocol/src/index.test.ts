@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { makeConfig } from '@ace/call-bridge';
 import {
+  DEFAULT_AVATAR,
   ROOM_CODE_PATTERN,
   cleanNickname,
   normalizeRoomCode,
@@ -15,7 +16,7 @@ describe('parseClientMessage', () => {
   it('accepts every valid message', () => {
     const config = makeConfig('bangladesh', 5, null);
     const valid = [
-      { type: 'hello', playerId: id, name: 'Anwar' },
+      { type: 'hello', playerId: id, name: 'Anwar', avatar: 'woman-hijab' },
       { type: 'sit', seat: 2 },
       { type: 'setConfig', config },
       { type: 'start' },
@@ -50,6 +51,15 @@ describe('parseClientMessage', () => {
       'x'.repeat(5000),
     ];
     for (const raw of bad) expect(parseClientMessage(raw)).toBeNull();
+  });
+
+  it('gives older or odd hello messages the default avatar', () => {
+    for (const avatar of [undefined, 'bot-hard', 'https://evil.example/x.png', 7]) {
+      const msg = parseClientMessage(
+        JSON.stringify({ type: 'hello', playerId: id, name: 'A', avatar }),
+      );
+      expect(msg).toEqual({ type: 'hello', playerId: id, name: 'A', avatar: DEFAULT_AVATAR });
+    }
   });
 
   it('drops unknown extra config fields', () => {
