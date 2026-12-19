@@ -1,0 +1,372 @@
+import { useState, type FormEvent } from 'react';
+import { PRESET_NAMES, detectPreset } from '@ace/call-bridge';
+import { ROOM_CODE_PATTERN, cleanNickname, type ClientMessage, type RoomView } from '@ace/protocol';
+import { navigate } from '../../router';
+import { getSavedName, inviteLink, saveName } from '../../net/session';
+import { useOnlineRoom, type ConnectionStatus } from '../../net/useOnlineRoom';
+import { TopBar } from '../../ui/TopBar';
+import { enterGameMode, exitGameMode } from '../../ui/gameMode';
+import { RulesForm } from './RulesForm';
+import { describeRules } from './rulesText';
+import { CallBridgeTable, type TableController } from './Table';
+import './setup.css';
+import './lobby.css';
+
+/** The page at #/room/CODE: asks for a name if needed, then the lobby or the table. */
+export function OnlineRoom({ code }: { code: string }) {
+  const [name, setName] = useState<string | null>(() => cleanNickname(getSavedName()));
+
+  if (!ROOM_CODE_PATTERN.test(code))
+    return <RoomMessage title="That room code doesn't look right" />;
+  if (!name) {
+    return (
+      <JoinForm
+        code={code}
+        onJoin={(chosen) => {
+          saveName(chosen);
+          setName(chosen);
+        }}
+      />
+    );
+  }
+  return <ConnectedRoom code={code} name={name} />;
+}
+
+function ConnectedRoom({ code, name }: { code: string; name: string }) {
+  const { room, status, error, send } = useOnlineRoom(code, name);
+
+  if (status === 'not-found') {
+    return (
+      <RoomMessage
+        title={`Room ${code} doesn't exist`}
+        text="It may have expired, or the code has a typo. Ask your friend for a new link."
+      />
+    );
+  }
+  if (status === 'left') return <RoomMessage title="You left the room" />;
+  if (!room) {
+    return (
+      <RoomMessage
+        title={`Joining room ${code}…`}
+        text={status === 'reconnecting' ? 'Still trying to connect.' : undefined}
+        quiet
+      />
+    );
+  }
+
+  const leave = () => {
+    send({ type: 'leave' });
+    exitGameMode();
+    navigate('/');
+  };
+
+  return (
+    <>
+      {room.phase === 'lobby' ? (
+        <Lobby room={room} status={status} send={send} onLeave={leave} />
+      ) : (
+        <OnlineTable room={room} status={status} send={send} onLeave={leave} />
+      )}
+      {error ? (
+        <p className="error-toast" role="alert">
+          {error}
+        </p>
+      ) : null}
+    </>
+  );
+}
+
+interface RoomProps {
+  room: RoomView;
+  status: ConnectionStatus;
+  send: (message: ClientMessage) => void;
+  onLeave: () => void;
+}
+
+function ConnectionBanner({ status }: { status: ConnectionStatus }) {
+  if (status !== 'reconnecting' && status !== 'connecting') return null;
+  return (
+    <p className="connection-banner" role="status">
+      Connection lost. Reconnecting…
+    </p>
+  );
+}
+
+/* ---------- Lobby ---------- */
+
+function Lobby({ room, status, send, onLeave }: RoomProps) {
+  const [copied, setCopied] = useState(false);
+  const link = inviteLink(room.code);
+  const host = room.seats.find((s) => s.host)?.name ?? 'the host';
+  const canShare = typeof navigator.share === 'function';
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(link);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      window.prompt('Copy this link:', link);
+    }
+  };
+
+  const share = () => {
+    navigator
+      .share({
+        title: 'Allstar Card Empire',
+        text: `Join my Call Bridge table: ${room.code}`,
+        url: link,
+      })
+      .catch(() => {});
+  };
+
+  const start = () => {
+    void enterGameMode();
+    send({ type: 'start' });
+  };
+
+  return (
+    <div className="page">
+      <TopBar>
+        <button type="button" className="btn btn-quiet" onClick={onLeave}>
+          Leave room
+        </button>
+      </TopBar>
+
+      <main className="setup lobby">
+        <h1>Room {room.code}</h1>
+        <ConnectionBanner status={status} />
+
+        <div className="setup-grid">
+          <div className="lobby-main">
+            <section className="invite" aria-labelledby="invite-title">
+              <h2 id="invite-title">Invite friends</h2>
+              <p>Send this link. Friends open it, type their name, and sit down.</p>
+              <div className="invite-row">
+                <input className="text-input" value={link} readOnly aria-label="Invite link" />
+                <button type="button" className="btn btn-primary" onClick={copy}>
+                  {copied ? 'Copied' : 'Copy link'}
+                </button>
+                {canShare ? (
+                  <button type="button" className="btn btn-outline-light" onClick={share}>
+                    Share
+                  </button>
+                ) : null}
+              </div>
+              <p className="invite-code">
+                Or tell them the code <strong>{room.code}</strong> to type on the home page.
+              </p>
+            </section>
+
+            <section aria-labelledby="seats-title">
+              <h2 id="seats-title">Seats</h2>
+              <ol className="lobby-seats">
+                {room.seats.map((seat, i) => (
+                  <li
+                    key={i}
+                    className={i === room.you ? 'lobby-seat lobby-seat-you' : 'lobby-seat'}
+                  >
+                    <span className="lobby-seat-number">{i + 1}</span>
+                    {seat.kind === 'human' ? (
+                      <span className="lobby-seat-name">
+                        {seat.name}
+                        {i === room.you ? ' (you)' : ''}
+                        {seat.host ? <span className="lobby-chip">Host</span> : null}
+                        {!seat.connected ? <span className="lobby-offline">offline</span> : null}
+                      </span>
+                    ) : (
+                      <span className="lobby-seat-empty">
+                        Empty: a computer player will sit here
+                      </span>
+                    )}
+                    {seat.kind === 'empty' ? (
+                      <button
+                        type="button"
+                        className="btn btn-quiet lobby-sit"
+                        onClick={() => send({ type: 'sit', seat: i })}
+                      >
+                        {room.you === null ? 'Sit here' : 'Move here'}
+                      </button>
+                    ) : null}
+                  </li>
+                ))}
+              </ol>
+              {room.watching > 0 ? (
+                <p className="lobby-watching">
+                  {room.watching} {room.watching === 1 ? 'person is' : 'people are'} watching.
+                </p>
+              ) : null}
+              {room.you === null ? (
+                <p className="lobby-watching">
+                  The table is full, so you're watching. Ask the host for a bigger table to play.
+                </p>
+              ) : null}
+            </section>
+
+            <div className="lobby-start">
+              {room.isHost ? (
+                <>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-large"
+                    onClick={start}
+                    disabled={room.you === null}
+                  >
+                    Start game
+                  </button>
+                  <p className="start-hint">
+                    {room.seats.some((s) => s.kind === 'empty')
+                      ? 'Empty seats will be played by the computer.'
+                      : 'Everyone is seated.'}
+                  </p>
+                </>
+              ) : (
+                <p className="lobby-waiting">Waiting for {host} to start the game.</p>
+              )}
+            </div>
+          </div>
+
+          <section className="setup-panel" aria-labelledby="lobby-rules-title">
+            <h2 id="lobby-rules-title">
+              {room.isHost ? 'Rules' : `Rules: ${PRESET_NAMES[detectPreset(room.config)]}`}
+            </h2>
+            {room.isHost ? (
+              <RulesForm
+                config={room.config}
+                onChange={(config) => send({ type: 'setConfig', config })}
+              />
+            ) : (
+              <ul className="rules-list rules-list-dark">
+                {describeRules(room.config).map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </div>
+      </main>
+    </div>
+  );
+}
+
+/* ---------- In game ---------- */
+
+function OnlineTable({ room, status, send, onLeave }: RoomProps) {
+  const game = room.game;
+  if (!game) return null;
+  const action = (a: Extract<ClientMessage, { type: 'action' }>['action']) =>
+    send({ type: 'action', action: a });
+
+  const controller: TableController = {
+    view: game,
+    names: room.seats.map((s) => s.name ?? 'Empty seat'),
+    me: room.you,
+    holding: room.holding,
+    seatNotes: room.seats.map((s) =>
+      s.kind === 'bot' ? 'Computer' : s.away ? 'Away: computer plays' : null,
+    ),
+    canEnd: room.isHost,
+    call: (value) => action({ type: 'call', value }),
+    play: (card) => action({ type: 'play', card }),
+    nextRound: () => action({ type: 'continue' }),
+    endGame: () => action({ type: 'end' }),
+  };
+
+  const host = room.seats.find((s) => s.host)?.name ?? 'the host';
+
+  return (
+    <CallBridgeTable
+      controller={controller}
+      banner={<ConnectionBanner status={status} />}
+      onLeave={onLeave}
+      leaveWarning="A computer player will take over your seat. You can come back with the invite link."
+      gameOverActions={
+        room.isHost ? (
+          <>
+            <button type="button" className="btn btn-quiet-dark" onClick={onLeave}>
+              Leave room
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => {
+                exitGameMode();
+                send({ type: 'rematch' });
+              }}
+            >
+              Back to the lobby
+            </button>
+          </>
+        ) : (
+          <>
+            <p className="modal-wait">Waiting for {host} to set up the next game.</p>
+            <button type="button" className="btn btn-quiet-dark" onClick={onLeave}>
+              Leave room
+            </button>
+          </>
+        )
+      }
+    />
+  );
+}
+
+/* ---------- Join form and messages ---------- */
+
+function JoinForm({ code, onJoin }: { code: string; onJoin: (name: string) => void }) {
+  const [name, setName] = useState('');
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    const clean = cleanNickname(name);
+    if (clean) onJoin(clean);
+  };
+  return (
+    <div className="page">
+      <TopBar />
+      <main className="setup join">
+        <h1>Join room {code}</h1>
+        <p className="setup-lede">You've been invited to a game of Call Bridge.</p>
+        <form className="join-form" onSubmit={submit}>
+          <label className="name-field" htmlFor="join-name">
+            Your name
+          </label>
+          <input
+            id="join-name"
+            className="text-input"
+            value={name}
+            maxLength={20}
+            placeholder="e.g. Efat"
+            autoComplete="nickname"
+            autoFocus
+            onChange={(e) => setName(e.target.value)}
+          />
+          <button
+            type="submit"
+            className="btn btn-primary btn-large"
+            disabled={!cleanNickname(name)}
+          >
+            Join the table
+          </button>
+        </form>
+      </main>
+    </div>
+  );
+}
+
+function RoomMessage({ title, text, quiet }: { title: string; text?: string; quiet?: boolean }) {
+  return (
+    <div className="page">
+      <TopBar />
+      <main className="setup join">
+        <h1>{title}</h1>
+        {text ? <p className="setup-lede">{text}</p> : null}
+        {quiet ? null : (
+          <p>
+            <a className="btn btn-primary" href="#/">
+              Go to the home page
+            </a>
+          </p>
+        )}
+      </main>
+    </div>
+  );
+}

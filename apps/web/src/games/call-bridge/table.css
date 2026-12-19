@@ -585,3 +585,46 @@
     padding: 4px 8px;
   }
 }
+
+/* ---------- Online extras ---------- */
+
+.seat-note {
+  font-size: 0.6875rem;
+  color: var(--on-felt-muted);
+  font-style: italic;
+}
+
+.watching-note {
+  margin: 8px 0;
+  text-align: center;
+  color: var(--on-felt-muted);
+}
+
+.modal-wait {
+  margin: 0;
+  color: var(--ink-soft);
+}
+
+.connection-banner {
+  margin: 0;
+  padding: 6px 12px;
+  border-radius: var(--radius-control);
+  background: rgb(212 168 75 / 0.18);
+  text-align: center;
+  font-size: 0.875rem;
+}
+
+.error-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  z-index: 60;
+  max-width: calc(100% - 32px);
+  padding: 10px 16px;
+  border-radius: var(--radius-control);
+  background: var(--stock);
+  color: var(--red);
+  font-weight: 600;
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.4);
+}

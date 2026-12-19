@@ -2,11 +2,19 @@
  * ACE game server entry point (a Cloudflare Worker).
  *
  * Routes:
- *   GET /api/health               -> quick "is the server alive?" check
- *   GET /api/rooms/:code/ws       -> WebSocket into that room's Durable Object
- *   everything else               -> the React website (served from static assets)
+ *   GET  /api/health             -> "is the server alive?"
+ *   POST /api/rooms              -> create a room: { playerId, config } -> { code }
+ *   GET  /api/rooms/:code        -> does this room exist? -> { exists }
+ *   GET  /api/rooms/:code/ws     -> WebSocket into the room
+ *   everything else              -> the React website (static assets)
  */
-import { ROOM_CODE_PATTERN } from './protocol';
+import { MAX_PLAYERS_IN_APP, MIN_PLAYERS } from '@ace/call-bridge';
+import {
+  PLAYER_ID_PATTERN,
+  ROOM_CODE_PATTERN,
+  parseClientMessage,
+  randomRoomCode,
+} from '@ace/protocol';
 
 export { GameRoom } from './room';
 
@@ -16,31 +24,61 @@ const json = (data: unknown, status = 200): Response =>
     headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
   });
 
+async function createRoom(request: Request, env: Env): Promise<Response> {
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return json({ ok: false, error: 'Send JSON.' }, 400);
+  }
+  const { playerId, config } = (body ?? {}) as { playerId?: unknown; config?: unknown };
+  if (typeof playerId !== 'string' || !PLAYER_ID_PATTERN.test(playerId)) {
+    return json({ ok: false, error: 'Missing player id.' }, 400);
+  }
+  // Reuse the message validator to check the rules object.
+  const parsed = parseClientMessage(JSON.stringify({ type: 'setConfig', config }));
+  if (!parsed || parsed.type !== 'setConfig') {
+    return json({ ok: false, error: 'Invalid rules.' }, 400);
+  }
+  const { players } = parsed.config;
+  if (players < MIN_PLAYERS || players > MAX_PLAYERS_IN_APP) {
+    return json({ ok: false, error: 'Invalid table size.' }, 400);
+  }
+
+  // Pick a free code. Collisions are rare (31^6 ≈ 887 million codes), but retry just in case.
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const code = randomRoomCode();
+    const created = await env.GAME_ROOM.getByName(code).init(code, playerId, parsed.config);
+    if (created) return json({ ok: true, code }, 201);
+  }
+  return json({ ok: false, error: 'Could not create a room. Try again.' }, 503);
+}
+
 export default {
   async fetch(request, env): Promise<Response> {
     const url = new URL(request.url);
+    const path = url.pathname;
 
-    if (url.pathname === '/api/health') {
+    if (path === '/api/health') {
       return json({ ok: true, name: 'Allstar Card Empire', time: new Date().toISOString() });
     }
 
-    const roomMatch = url.pathname.match(/^\/api\/rooms\/([^/]+)\/ws$/);
-    if (roomMatch) {
-      const code = decodeURIComponent(roomMatch[1] ?? '').toUpperCase();
-      if (!ROOM_CODE_PATTERN.test(code)) {
-        return json({ ok: false, error: 'Invalid room code' }, 400);
-      }
+    if (path === '/api/rooms' && request.method === 'POST') {
+      return createRoom(request, env);
+    }
+
+    const match = path.match(/^\/api\/rooms\/([^/]+)(\/ws)?$/);
+    if (match) {
+      const code = decodeURIComponent(match[1] ?? '').toUpperCase();
+      if (!ROOM_CODE_PATTERN.test(code))
+        return json({ ok: false, error: 'Invalid room code.' }, 400);
       const room = env.GAME_ROOM.getByName(code);
-      const forwarded = new URL(request.url);
-      forwarded.searchParams.set('room', code);
-      return room.fetch(new Request(forwarded, request));
+      if (match[2]) return room.fetch(request);
+      return json({ ok: true, exists: await room.exists() });
     }
 
-    if (url.pathname.startsWith('/api/')) {
-      return json({ ok: false, error: 'Not found' }, 404);
-    }
+    if (path.startsWith('/api/')) return json({ ok: false, error: 'Not found' }, 404);
 
-    // Anything else is the website.
     return env.ASSETS.fetch(request);
   },
 } satisfies ExportedHandler<Env>;

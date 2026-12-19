@@ -1,0 +1,218 @@
+import { describe, expect, it } from 'vitest';
+import { getPlayerView, makeConfig, chooseAction } from '@ace/call-bridge';
+import type { ClientMessage } from '@ace/protocol';
+import {
+  TIMING,
+  createRoom,
+  disconnect,
+  handleMessage,
+  join,
+  nextWake,
+  phaseOf,
+  seatOf,
+  shouldCleanUp,
+  tick,
+  viewFor,
+  type RoomState,
+} from './roomLogic';
+
+const HOST = 'h'.repeat(32).replace(/h/g, 'a');
+const FRIEND = 'b'.repeat(32);
+const OTHER = 'c'.repeat(32);
+const LATE = 'd'.repeat(32);
+const T0 = 1_000_000;
+
+const send = (room: RoomState, who: string, msg: ClientMessage, now = T0) =>
+  handleMessage(room, who, msg, now, () => 'fixed-seed');
+
+function lobbyWithThree(): RoomState {
+  let room = createRoom('ACE777', HOST, T0);
+  room = join(room, HOST, 'Anwar', T0);
+  room = join(room, FRIEND, 'Efat', T0);
+  room = join(room, OTHER, 'Rahim', T0);
+  return room;
+}
+
+/** Makes whichever human is on turn act like a bot, and advances time for bots. */
+function playUntil(
+  room: RoomState,
+  stop: (r: RoomState) => boolean,
+  start = T0,
+): [RoomState, number] {
+  let now = start;
+  for (let i = 0; i < 20000 && !stop(room); i++) {
+    const game = room.game!;
+    const turn = game.turn;
+    const humanId = turn !== null ? room.seats[turn] : null;
+    if (game.phase === 'roundOver' && room.holdUntil === null) {
+      room = send(room, HOST, { type: 'action', action: { type: 'continue' } }, now);
+      continue;
+    }
+    if (room.holdUntil === null && humanId && room.members[humanId]?.connected) {
+      const action = chooseAction(getPlayerView(game, turn!))!;
+      room = send(room, humanId, { type: 'action', action }, now);
+      continue;
+    }
+    now = Math.max(now + 1, nextWake(room) ?? now + 1);
+    room = tick(room, now).room;
+  }
+  return [room, now];
+}
+
+describe('lobby', () => {
+  it('seats people in order as they join', () => {
+    const room = lobbyWithThree();
+    expect(room.seats).toEqual([HOST, FRIEND, OTHER, null]);
+    expect(phaseOf(room)).toBe('lobby');
+  });
+
+  it('lets players move to an empty seat', () => {
+    const room = send(lobbyWithThree(), FRIEND, { type: 'sit', seat: 3 });
+    expect(room.seats).toEqual([HOST, null, OTHER, FRIEND]);
+    expect(() => send(room, OTHER, { type: 'sit', seat: 0 })).toThrow('taken');
+  });
+
+  it('only the host changes rules, and the table cannot shrink below seated players', () => {
+    const room = lobbyWithThree();
+    expect(() =>
+      send(room, FRIEND, { type: 'setConfig', config: makeConfig('international') }),
+    ).toThrow('Only the host');
+    const six = send(room, HOST, { type: 'setConfig', config: makeConfig('international', 6) });
+    expect(six.seats).toHaveLength(6);
+    expect(six.seats.slice(0, 3)).toEqual([HOST, FRIEND, OTHER]);
+    expect(() =>
+      send(lobbyWithThree(), HOST, {
+        type: 'setConfig',
+        config: { ...makeConfig('bangladesh', 3), players: 2 },
+      }),
+    ).toThrow();
+  });
+
+  it('moves people from removed seats when the table gets smaller', () => {
+    let room = send(lobbyWithThree(), HOST, {
+      type: 'setConfig',
+      config: makeConfig('bangladesh', 6),
+    });
+    room = send(room, OTHER, { type: 'sit', seat: 5 });
+    room = send(room, HOST, { type: 'setConfig', config: makeConfig('bangladesh', 3) });
+    expect([...room.seats].sort()).toEqual([HOST, FRIEND, OTHER].sort());
+  });
+
+  it('hands the host role on when the host leaves', () => {
+    const room = send(lobbyWithThree(), HOST, { type: 'leave' });
+    expect(room.hostId).toBe(FRIEND);
+    expect(seatOf(room, HOST)).toBeNull();
+  });
+});
+
+describe('starting and playing', () => {
+  it('fills empty seats with named computer players', () => {
+    const room = send(lobbyWithThree(), HOST, { type: 'start' });
+    expect(phaseOf(room)).toBe('playing');
+    const view = viewFor(room, FRIEND);
+    expect(view.seats[3]?.kind).toBe('bot');
+    expect(view.seats[3]?.name).toBeTruthy();
+    expect(() => send(lobbyWithThree(), FRIEND, { type: 'start' })).toThrow('Only the host');
+  });
+
+  it('each player sees only their own hand', () => {
+    const room = send(lobbyWithThree(), HOST, { type: 'start' });
+    const hostView = viewFor(room, HOST);
+    const friendView = viewFor(room, FRIEND);
+    expect(hostView.game?.hand).toEqual(room.game?.hands[0]);
+    expect(friendView.game?.hand).toEqual(room.game?.hands[1]);
+    const text = JSON.stringify(friendView);
+    for (const card of room.game!.hands[0]!) expect(text.includes(`"${card}"`)).toBe(false);
+    expect(text).not.toContain(HOST); // player ids are never sent to others
+  });
+
+  it('watchers see no cards', () => {
+    let room = send(lobbyWithThree(), HOST, { type: 'start' });
+    room = join(room, LATE, 'Late', T0);
+    const view = viewFor(room, LATE);
+    expect(view.you).toBeNull();
+    expect(view.game?.hand).toEqual([]);
+    expect(view.watching).toBe(1);
+  });
+
+  it('rejects moves out of turn', () => {
+    const room = send(lobbyWithThree(), HOST, { type: 'start' });
+    const turn = room.game!.turn!;
+    const notOnTurn = room.seats.find((p, s) => p !== null && s !== turn)!;
+    expect(() =>
+      send(room, notOnTurn, { type: 'action', action: { type: 'call', value: 2 } }),
+    ).toThrow();
+  });
+
+  it('plays a full game: humans, computer players, trick pauses, scoring', () => {
+    const start = send(
+      send(lobbyWithThree(), HOST, { type: 'setConfig', config: makeConfig('bangladesh', 4, 2) }),
+      HOST,
+      { type: 'start' },
+    );
+    const [end] = playUntil(start, (r) => phaseOf(r) === 'finished');
+    expect(phaseOf(end)).toBe('finished');
+    expect(end.game!.results).toHaveLength(2);
+  });
+
+  it('holds a finished trick before anyone can move again', () => {
+    const start = send(lobbyWithThree(), HOST, { type: 'start' });
+    const [room, now] = playUntil(start, (r) => r.holdUntil !== null);
+    const turn = room.game!.turn!;
+    const id = room.seats[turn];
+    if (id) {
+      const action = chooseAction(getPlayerView(room.game!, turn))!;
+      expect(() => send(room, id, { type: 'action', action }, now)).toThrow('Wait');
+    }
+    const after = tick(room, room.holdUntil! + 1).room;
+    expect(after.holdUntil).toBeNull();
+  });
+
+  it('a computer player covers for someone who goes offline, after the grace period', () => {
+    const start = send(lobbyWithThree(), HOST, { type: 'start' });
+    // Run until it's FRIEND's turn, then FRIEND disconnects.
+    const [onTurn, now] = playUntil(
+      start,
+      (r) => r.holdUntil === null && r.game!.turn === 1 && r.game!.phase !== 'roundOver',
+    );
+    const gone = disconnect(onTurn, FRIEND, now);
+    expect(viewFor(gone, HOST).seats[1]?.away).toBe(true);
+    // Nothing happens before the grace period ends...
+    const early = tick(gone, now + TIMING.awayGrace - 10).room;
+    expect(early.game).toBe(gone.game);
+    // ...then the computer plays for them.
+    const late = tick(gone, now + TIMING.awayGrace + TIMING.botPlay).room;
+    expect(late.game).not.toBe(gone.game);
+    // When they come back, it's their seat again.
+    const back = join(late, FRIEND, 'Efat', now + TIMING.awayGrace + 5000);
+    expect(seatOf(back, FRIEND)).toBe(1);
+    expect(viewFor(back, HOST).seats[1]?.away).toBe(false);
+  });
+
+  it('rematch returns everyone to the lobby in the same seats', () => {
+    const start = send(
+      send(lobbyWithThree(), HOST, { type: 'setConfig', config: makeConfig('bangladesh', 4, 1) }),
+      HOST,
+      { type: 'start' },
+    );
+    const [end] = playUntil(start, (r) => phaseOf(r) === 'finished');
+    expect(() => send(end, FRIEND, { type: 'rematch' })).toThrow('Only the host');
+    const lobby = send(end, HOST, { type: 'rematch' });
+    expect(phaseOf(lobby)).toBe('lobby');
+    expect(lobby.seats).toEqual([HOST, FRIEND, OTHER, null]);
+  });
+});
+
+describe('housekeeping', () => {
+  it('schedules nothing for an idle lobby with people in it', () => {
+    expect(nextWake(lobbyWithThree())).toBeNull();
+  });
+
+  it('deletes rooms nobody has used for hours', () => {
+    let room = lobbyWithThree();
+    for (const id of [HOST, FRIEND, OTHER]) room = disconnect(room, id, T0);
+    expect(nextWake(room)).toBe(T0 + TIMING.cleanupAfter);
+    expect(shouldCleanUp(room, T0 + 1000)).toBe(false);
+    expect(shouldCleanUp(room, T0 + TIMING.cleanupAfter)).toBe(true);
+  });
+});

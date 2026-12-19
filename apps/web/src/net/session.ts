@@ -1,0 +1,51 @@
+import type { CallBridgeConfig } from '@ace/call-bridge';
+import { randomPlayerId } from '@ace/protocol';
+import { storage } from '../router';
+
+const PLAYER_ID_KEY = 'ace.playerId';
+const NAME_KEY = 'ace.playerName';
+
+let memoryId: string | null = null;
+
+/**
+ * Your browser's player id: a random key that tells a room "this is the same person"
+ * when you refresh or reconnect. It's like a seat ticket, so it's never shown to others.
+ */
+export function getPlayerId(): string {
+  const saved = storage.get<string | null>(PLAYER_ID_KEY, null);
+  if (saved && /^[0-9a-f]{32}$/.test(saved)) return saved;
+  memoryId ??= randomPlayerId();
+  storage.set(PLAYER_ID_KEY, memoryId);
+  return memoryId;
+}
+
+export function getSavedName(): string {
+  return storage.get(NAME_KEY, '');
+}
+
+export function saveName(name: string): void {
+  storage.set(NAME_KEY, name.trim());
+}
+
+/** Creates an online room on the server and returns its code. */
+export async function createOnlineRoom(config: CallBridgeConfig): Promise<string> {
+  const res = await fetch('/api/rooms', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ playerId: getPlayerId(), config }),
+  });
+  const data = (await res.json().catch(() => ({}))) as { code?: string; error?: string };
+  if (!res.ok || !data.code) throw new Error(data.error ?? 'Could not create a room.');
+  return data.code;
+}
+
+export async function roomExists(code: string): Promise<boolean> {
+  const res = await fetch(`/api/rooms/${encodeURIComponent(code)}`);
+  if (!res.ok) return false;
+  const data = (await res.json()) as { exists?: boolean };
+  return data.exists === true;
+}
+
+export function inviteLink(code: string): string {
+  return `${window.location.origin}/#/room/${code}`;
+}

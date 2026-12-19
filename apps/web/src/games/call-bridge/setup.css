@@ -249,3 +249,34 @@
     position: static;
   }
 }
+
+.start-buttons {
+  display: grid;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.btn-outline-light {
+  background: transparent;
+  color: var(--on-felt);
+  border-color: var(--brass);
+}
+
+.btn-outline-light:hover {
+  background: rgb(212 168 75 / 0.12);
+}
+
+.start-hint {
+  margin: 10px 0 0;
+  font-size: 0.875rem;
+  color: var(--on-felt-muted);
+}
+
+.setup-error {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-control);
+  background: var(--stock);
+  color: var(--red);
+  font-weight: 600;
+}

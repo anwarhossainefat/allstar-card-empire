@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from 'react';
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { parseCard, sortHand, cardId, type CardId } from '@ace/engine-core';
 import {
   PRESET_NAMES,
@@ -10,35 +10,65 @@ import {
   type CallBridgeView,
   type PlayedCard,
 } from '@ace/call-bridge';
-import type { GameSession } from '../../App';
 import { PlayingCard } from '../../cards/PlayingCard';
 import { Modal } from '../../ui/Modal';
 import { TopBar } from '../../ui/TopBar';
-import { navigate } from '../../router';
-import { PORTRAIT_PHONE_QUERY, exitGameMode, useMediaQuery } from '../../ui/gameMode';
+import { PORTRAIT_PHONE_QUERY, useMediaQuery } from '../../ui/gameMode';
 import { RotateNotice } from '../../ui/RotateNotice';
 import { REDEAL_TEXT } from './rulesText';
-import { HUMAN_SEAT, useLocalGame } from './useLocalGame';
 import './table.css';
 
-interface TableProps {
-  session: GameSession;
-  onPlayAgain: () => void;
+/**
+ * Everything the table needs, whether the game runs in this browser (vs computer)
+ * or on the server (online room). The table itself doesn't know which.
+ */
+export interface TableController {
+  view: CallBridgeView;
+  names: string[];
+  /** Your seat, or null if you're watching. */
+  me: number | null;
+  /** A finished trick is on display. */
+  holding: boolean;
+  /** Small note under a seat, e.g. "Computer" or "Away". */
+  seatNotes?: (string | null)[];
+  /** Only the host (or you, offline) can end an open-ended game. */
+  canEnd: boolean;
+  call: (value: number) => void;
+  play: (card: CardId) => void;
+  nextRound: () => void;
+  endGame: () => void;
+  /** Offline only: computer players wait while a dialog is open. */
+  setPaused?: (paused: boolean) => void;
 }
 
-export function CallBridgeTable({ session, onPlayAgain }: TableProps) {
+interface TableProps {
+  controller: TableController;
+  /** Buttons shown when the game is over (play again, back to lobby, ...). */
+  gameOverActions: ReactNode;
+  /** Leave the table. */
+  onLeave: () => void;
+  leaveWarning: string;
+  /** Shown above the table, e.g. "Reconnecting…". */
+  banner?: ReactNode;
+}
+
+export function CallBridgeTable({
+  controller,
+  gameOverActions,
+  onLeave,
+  leaveWarning,
+  banner,
+}: TableProps) {
+  const { view, names, me, holding } = controller;
   const [showScores, setShowScores] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
   const upright = useMediaQuery(PORTRAIT_PHONE_QUERY);
-  // Computer players wait while you look at the scores, the leave dialog,
-  // or while your phone is upright (the rotate notice is showing).
-  const game = useLocalGame(
-    session.config,
-    session.playerName,
-    showScores || confirmLeave || upright,
-  );
-  const { view, names, holding } = game;
   const n = view.config.players;
+  const setPaused = controller.setPaused;
+
+  useEffect(() => {
+    setPaused?.(showScores || confirmLeave || upright);
+  }, [setPaused, showScores, confirmLeave, upright]);
 
   const roundLabel =
     view.config.rounds === null
@@ -48,6 +78,8 @@ export function CallBridgeTable({ session, onPlayAgain }: TableProps) {
   const roundFinished = (view.phase === 'roundOver' || view.phase === 'gameOver') && !holding;
   const shownTrick = holding && view.lastTrick ? view.lastTrick.plays : view.trick;
   const trickWinner = holding && view.lastTrick ? view.lastTrick.winner : null;
+  /** Seats are drawn relative to you, so you're always at the bottom. */
+  const bottom = me ?? 0;
 
   return (
     <div className="page page-game">
@@ -58,7 +90,7 @@ export function CallBridgeTable({ session, onPlayAgain }: TableProps) {
         <div className="game-bar">
           <span className="round-label">{roundLabel}</span>
           <p className="game-status" role="status" aria-live="polite">
-            {statusText(view, names, holding)}
+            {statusText(view, names, me, holding)}
           </p>
           <div className="game-actions">
             <button type="button" className="btn btn-quiet" onClick={() => setShowScores(true)}>
@@ -69,38 +101,59 @@ export function CallBridgeTable({ session, onPlayAgain }: TableProps) {
             </button>
           </div>
         </div>
+        {banner}
 
         <div className="felt" style={{ '--n': n } as CSSProperties}>
           {names.map((name, seat) => (
-            <Seat key={seat} view={view} seat={seat} name={name} />
+            <Seat
+              key={seat}
+              view={view}
+              seat={seat}
+              position={(seat - bottom + n) % n}
+              name={name}
+              isYou={seat === me}
+              note={controller.seatNotes?.[seat] ?? null}
+            />
           ))}
 
           <div className="trick" aria-label="Cards on the table">
             {shownTrick.map((play) => (
-              <TrickCard key={play.card} play={play} n={n} won={play.seat === trickWinner} />
+              <TrickCard
+                key={play.card}
+                play={play}
+                position={(play.seat - bottom + n) % n}
+                n={n}
+                won={play.seat === trickWinner}
+              />
             ))}
           </div>
 
-          {view.callOptions.length > 0 ? <CallPanel view={view} onCall={game.call} /> : null}
+          {view.callOptions.length > 0 ? <CallPanel view={view} onCall={controller.call} /> : null}
         </div>
 
-        <Hand view={view} holding={holding} onPlay={game.play} />
+        {me !== null ? (
+          <Hand view={view} me={me} holding={holding} onPlay={controller.play} />
+        ) : (
+          <p className="watching-note">You're watching this game.</p>
+        )}
       </main>
 
       {roundFinished ? (
         <RoundResults
           view={view}
           names={names}
-          onNext={game.nextRound}
-          onEnd={game.endGame}
-          onPlayAgain={onPlayAgain}
+          me={me}
+          canEnd={controller.canEnd}
+          onNext={controller.nextRound}
+          onEnd={controller.endGame}
+          gameOverActions={gameOverActions}
         />
       ) : null}
 
       {showScores ? (
         <Modal title="Scores" onClose={() => setShowScores(false)}>
           <h2>Scores</h2>
-          <ScoreTable view={view} names={names} />
+          <ScoreTable view={view} names={names} me={me} />
           <div className="modal-actions">
             <button type="button" className="btn btn-primary" onClick={() => setShowScores(false)}>
               Back to the table
@@ -112,7 +165,7 @@ export function CallBridgeTable({ session, onPlayAgain }: TableProps) {
       {confirmLeave ? (
         <Modal title="Leave the game?" onClose={() => setConfirmLeave(false)}>
           <h2>Leave the game?</h2>
-          <p>This game will end and its scores won't be saved.</p>
+          <p>{leaveWarning}</p>
           <div className="modal-actions">
             <button
               type="button"
@@ -121,7 +174,7 @@ export function CallBridgeTable({ session, onPlayAgain }: TableProps) {
             >
               Keep playing
             </button>
-            <button type="button" className="btn btn-primary" onClick={leaveTo('/call-bridge')}>
+            <button type="button" className="btn btn-primary" onClick={onLeave}>
               Leave game
             </button>
           </div>
@@ -131,20 +184,17 @@ export function CallBridgeTable({ session, onPlayAgain }: TableProps) {
   );
 }
 
-/** Leaves fullscreen/landscape mode, then goes to `path`. */
-function leaveTo(path: string) {
-  return () => {
-    exitGameMode();
-    navigate(path);
-  };
-}
-
 /* ---------- Status line ---------- */
 
-function statusText(view: CallBridgeView, names: string[], holding: boolean): string {
+function statusText(
+  view: CallBridgeView,
+  names: string[],
+  me: number | null,
+  holding: boolean,
+): string {
   const name = (seat: number | null) => (seat === null ? '' : (names[seat] ?? ''));
   if (holding && view.lastTrick) {
-    return view.lastTrick.winner === HUMAN_SEAT
+    return view.lastTrick.winner === me
       ? 'You win the trick.'
       : `${name(view.lastTrick.winner)} wins the trick.`;
   }
@@ -154,12 +204,12 @@ function statusText(view: CallBridgeView, names: string[], holding: boolean): st
       : '';
   switch (view.phase) {
     case 'calling': {
-      const sideOffs = view.config.sideOffAnnouncement ? sideOffText(view, names) : '';
-      const who = view.turn === HUMAN_SEAT ? 'Your call.' : `${name(view.turn)} is calling.`;
+      const sideOffs = view.config.sideOffAnnouncement ? sideOffText(view, names, me) : '';
+      const who = view.turn === me ? 'Your call.' : `${name(view.turn)} is calling.`;
       return `${who}${sideOffs}${redeal}`;
     }
     case 'playing':
-      if (view.turn !== HUMAN_SEAT) return `${name(view.turn)} is playing.`;
+      if (view.turn !== me) return `${name(view.turn)} is playing.`;
       if (view.trick.length === 0) return 'Your lead. Play any card.';
       return 'Your turn. Tap a highlighted card.';
     case 'roundOver':
@@ -169,10 +219,10 @@ function statusText(view: CallBridgeView, names: string[], holding: boolean): st
   }
 }
 
-function sideOffText(view: CallBridgeView, names: string[]): string {
+function sideOffText(view: CallBridgeView, names: string[], me: number | null): string {
   const seats = view.sideOff.flatMap((off, seat) => (off ? [seat] : []));
   if (seats.length === 0) return ' No side offs this round.';
-  const list = seats.map((s) => (s === HUMAN_SEAT ? 'you' : names[s])).join(', ');
+  const list = seats.map((s) => (s === me ? 'you' : names[s])).join(', ');
   return ` Side off: ${list}.`;
 }
 
@@ -185,27 +235,33 @@ function youLabel(name: string): string {
 
 /**
  * Seats go counter-clockwise from you at the bottom: the next player sits to your right.
- * Angles are in screen coordinates (y points down), so 90° is the bottom.
+ * `position` is the seat counted from you. Angles are in screen coordinates
+ * (y points down), so 90° is the bottom.
  */
-function seatAngle(seat: number, n: number): number {
-  return ((90 - (seat * 360) / n) * Math.PI) / 180;
+function seatAngle(position: number, n: number): number {
+  return ((90 - (position * 360) / n) * Math.PI) / 180;
 }
 
-function Seat({ view, seat, name }: { view: CallBridgeView; seat: number; name: string }) {
-  const n = view.config.players;
-  const angle = seatAngle(seat, n);
+interface SeatProps {
+  view: CallBridgeView;
+  seat: number;
+  position: number;
+  name: string;
+  isYou: boolean;
+  note: string | null;
+}
+
+function Seat({ view, seat, position, name, isYou, note }: SeatProps) {
+  const angle = seatAngle(position, view.config.players);
   const style = { '--cos': Math.cos(angle), '--sin': Math.sin(angle) } as CSSProperties;
   const call = view.calls[seat];
   const isTurn = view.turn === seat && (view.phase === 'calling' || view.phase === 'playing');
   const sideOff = view.sideOff[seat];
 
   return (
-    <div
-      className={`seat${isTurn ? ' seat-turn' : ''}${seat === HUMAN_SEAT ? ' seat-you' : ''}`}
-      style={style}
-    >
+    <div className={`seat${isTurn ? ' seat-turn' : ''}${isYou ? ' seat-you' : ''}`} style={style}>
       <span className="seat-name">
-        {seat === HUMAN_SEAT ? youLabel(name) : name}
+        {isYou ? youLabel(name) : name}
         {view.dealer === seat ? (
           <span className="dealer-chip" title="Dealer">
             D
@@ -228,6 +284,7 @@ function Seat({ view, seat, name }: { view: CallBridgeView; seat: number; name: 
           </>
         )}
       </span>
+      {note ? <span className="seat-note">{note}</span> : null}
       {sideOff && view.config.sideOffAnnouncement ? (
         <span className="seat-flag">Side off</span>
       ) : null}
@@ -235,8 +292,18 @@ function Seat({ view, seat, name }: { view: CallBridgeView; seat: number; name: 
   );
 }
 
-function TrickCard({ play, n, won }: { play: PlayedCard; n: number; won: boolean }) {
-  const angle = seatAngle(play.seat, n);
+function TrickCard({
+  play,
+  position,
+  n,
+  won,
+}: {
+  play: PlayedCard;
+  position: number;
+  n: number;
+  won: boolean;
+}) {
+  const angle = seatAngle(position, n);
   const style = { '--cos': Math.cos(angle), '--sin': Math.sin(angle) } as CSSProperties;
   return (
     <div className={`trick-card${won ? ' trick-card-won' : ''}`} style={style}>
@@ -280,16 +347,18 @@ function CallPanel({ view, onCall }: { view: CallBridgeView; onCall: (value: num
 
 function Hand({
   view,
+  me,
   holding,
   onPlay,
 }: {
   view: CallBridgeView;
+  me: number;
   holding: boolean;
   onPlay: (card: CardId) => void;
 }) {
   const cards = sortHand(view.hand.map(parseCard));
   const legal = new Set(view.legal);
-  const yourTurn = view.phase === 'playing' && view.turn === HUMAN_SEAT && !holding;
+  const yourTurn = view.phase === 'playing' && view.turn === me && !holding;
   const count = cards.length;
 
   return (
@@ -328,7 +397,15 @@ function signed(tenths: number): string {
   return tenths > 0 ? `+${formatPoints(tenths)}` : total(tenths);
 }
 
-function ScoreTable({ view, names }: { view: CallBridgeView; names: string[] }) {
+function ScoreTable({
+  view,
+  names,
+  me,
+}: {
+  view: CallBridgeView;
+  names: string[];
+  me: number | null;
+}) {
   if (view.results.length === 0) return <p>No rounds finished yet.</p>;
   return (
     <div className="score-scroll">
@@ -338,7 +415,7 @@ function ScoreTable({ view, names }: { view: CallBridgeView; names: string[] }) 
             <th scope="col">Round</th>
             {names.map((name, seat) => (
               <th key={seat} scope="col">
-                {seat === HUMAN_SEAT ? 'You' : name}
+                {seat === me ? 'You' : name}
               </th>
             ))}
           </tr>
@@ -372,28 +449,34 @@ function ScoreTable({ view, names }: { view: CallBridgeView; names: string[] }) 
   );
 }
 
+interface RoundResultsProps {
+  view: CallBridgeView;
+  names: string[];
+  me: number | null;
+  canEnd: boolean;
+  onNext: () => void;
+  onEnd: () => void;
+  gameOverActions: ReactNode;
+}
+
 function RoundResults({
   view,
   names,
+  me,
+  canEnd,
   onNext,
   onEnd,
-  onPlayAgain,
-}: {
-  view: CallBridgeView;
-  names: string[];
-  onNext: () => void;
-  onEnd: () => void;
-  onPlayAgain: () => void;
-}) {
+  gameOverActions,
+}: RoundResultsProps) {
   const last = view.results[view.results.length - 1];
   if (!last) return null;
   const over = view.phase === 'gameOver';
   const top = winners(view);
-  const youWon = top.includes(HUMAN_SEAT);
+  const label = (s: number) => (s === me ? 'you' : (names[s] ?? ''));
   const title = over
     ? top.length > 1
-      ? `It's a tie: ${top.map((s) => (s === HUMAN_SEAT ? 'you' : names[s])).join(' and ')}`
-      : youWon
+      ? `It's a tie: ${top.map(label).join(' and ')}`
+      : top[0] === me
         ? 'You win!'
         : `${names[top[0]!]} wins`
     : `Round ${last.round} results`;
@@ -425,8 +508,8 @@ function RoundResults({
           {order.map(({ name, seat }) => {
             const points = last.points[seat] ?? 0;
             return (
-              <tr key={seat} className={seat === HUMAN_SEAT ? 'you' : undefined}>
-                <th scope="row">{seat === HUMAN_SEAT ? youLabel(name) : name}</th>
+              <tr key={seat} className={seat === me ? 'you' : undefined}>
+                <th scope="row">{seat === me ? youLabel(name) : name}</th>
                 <td>{last.calls[seat]}</td>
                 <td>{last.tricks[seat]}</td>
                 <td className={points < 0 ? 'neg' : 'pos'}>{signed(points)}</td>
@@ -440,17 +523,12 @@ function RoundResults({
       </table>
       <div className="modal-actions">
         {over ? (
-          <>
-            <button type="button" className="btn btn-quiet-dark" onClick={leaveTo('/call-bridge')}>
-              Change rules
-            </button>
-            <button type="button" className="btn btn-primary" onClick={onPlayAgain}>
-              Play again
-            </button>
-          </>
+          gameOverActions
+        ) : me === null ? (
+          <p className="modal-wait">Waiting for the players to start the next round.</p>
         ) : (
           <>
-            {view.config.rounds === null ? (
+            {view.config.rounds === null && canEnd ? (
               <button type="button" className="btn btn-quiet-dark" onClick={onEnd}>
                 End game
               </button>

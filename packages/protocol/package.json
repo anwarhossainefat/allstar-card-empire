@@ -1,0 +1,18 @@
+{
+  "name": "@ace/protocol",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Messages between the browser and game rooms, shared by the website and the server.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@ace/call-bridge": "workspace:*",
+    "@ace/engine-core": "workspace:*"
+  }
+}

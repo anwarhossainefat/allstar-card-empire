@@ -1,0 +1,72 @@
+import { describe, expect, it } from 'vitest';
+import { makeConfig } from '@ace/call-bridge';
+import {
+  ROOM_CODE_PATTERN,
+  cleanNickname,
+  normalizeRoomCode,
+  parseClientMessage,
+  randomPlayerId,
+  randomRoomCode,
+} from './index';
+
+const id = 'a'.repeat(32);
+
+describe('parseClientMessage', () => {
+  it('accepts every valid message', () => {
+    const config = makeConfig('bangladesh', 5, null);
+    const valid = [
+      { type: 'hello', playerId: id, name: 'Anwar' },
+      { type: 'sit', seat: 2 },
+      { type: 'setConfig', config },
+      { type: 'start' },
+      { type: 'action', action: { type: 'call', value: 3 } },
+      { type: 'action', action: { type: 'play', card: 'TS' } },
+      { type: 'action', action: { type: 'continue' } },
+      { type: 'action', action: { type: 'end' } },
+      { type: 'rematch' },
+      { type: 'leave' },
+      { type: 'ping', at: 1 },
+    ];
+    for (const msg of valid) expect(parseClientMessage(JSON.stringify(msg))).toEqual(msg);
+  });
+
+  it('rejects junk and lookalikes', () => {
+    const bad = [
+      'not json',
+      'null',
+      '[]',
+      JSON.stringify({ type: 'hello', playerId: 'short', name: 'x' }),
+      JSON.stringify({ type: 'sit', seat: 1.5 }),
+      JSON.stringify({ type: 'action', action: { type: 'play', card: '10S' } }),
+      JSON.stringify({ type: 'action', action: { type: 'cheat' } }),
+      JSON.stringify({ type: 'setConfig', config: { players: 4 } }),
+      JSON.stringify({ type: 'deleteEverything' }),
+      'x'.repeat(5000),
+    ];
+    for (const raw of bad) expect(parseClientMessage(raw)).toBeNull();
+  });
+
+  it('drops unknown extra config fields', () => {
+    const config = { ...makeConfig('international'), evil: true };
+    const msg = parseClientMessage(JSON.stringify({ type: 'setConfig', config }));
+    expect(msg && msg.type === 'setConfig' && 'evil' in msg.config).toBe(false);
+  });
+});
+
+describe('codes, ids and names', () => {
+  it('makes valid room codes and player ids', () => {
+    for (let i = 0; i < 50; i++) expect(randomRoomCode()).toMatch(ROOM_CODE_PATTERN);
+    expect(randomPlayerId()).toMatch(/^[0-9a-f]{32}$/);
+  });
+
+  it('normalizes typed room codes', () => {
+    expect(normalizeRoomCode(' abc-123 ')).toBe('ABC123');
+  });
+
+  it('cleans nicknames', () => {
+    expect(cleanNickname('  Anwar ')).toBe('Anwar');
+    expect(cleanNickname('a\nb')).toBe('ab');
+    expect(cleanNickname('   ')).toBeNull();
+    expect(cleanNickname('x'.repeat(40))).toHaveLength(20);
+  });
+});

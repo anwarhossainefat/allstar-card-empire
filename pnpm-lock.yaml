@@ -212,9 +212,15 @@ importers:
 
   apps/server:
     dependencies:
+      '@ace/call-bridge':
+        specifier: workspace:*
+        version: link:../../packages/games/call-bridge
       '@ace/engine-core':
         specifier: workspace:*
         version: link:../../packages/engine-core
+      '@ace/protocol':
+        specifier: workspace:*
+        version: link:../../packages/protocol
     devDependencies:
       wrangler:
         specifier: ^4.175.0
@@ -228,6 +234,9 @@ importers:
       '@ace/engine-core':
         specifier: workspace:*
         version: link:../../packages/engine-core
+      '@ace/protocol':
+        specifier: workspace:*
+        version: link:../../packages/protocol
       '@fontsource-variable/bodoni-moda':
         specifier: ^5.3.1
         version: 5.3.1
@@ -261,6 +270,15 @@ importers:
       '@ace/engine-core':
         specifier: workspace:*
         version: link:../../engine-core
+
+  packages/protocol:
+    dependencies:
+      '@ace/call-bridge':
+        specifier: workspace:*
+        version: link:../games/call-bridge
+      '@ace/engine-core':
+        specifier: workspace:*
+        version: link:../engine-core
 
 packages:
 

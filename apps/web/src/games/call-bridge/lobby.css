@@ -1,0 +1,133 @@
+.lobby h1 {
+  font-size: clamp(2.25rem, 5vw, 3.5rem);
+  letter-spacing: 0.02em;
+}
+
+.lobby .connection-banner {
+  margin-top: 12px;
+}
+
+.lobby-main {
+  display: grid;
+  gap: 32px;
+  align-content: start;
+}
+
+.lobby-main h2 {
+  font-size: 1.6rem;
+}
+
+.invite p {
+  color: var(--on-felt-muted);
+  margin: 6px 0 12px;
+}
+
+.invite-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.invite-row .text-input {
+  flex: 1 1 240px;
+  font-size: 0.9375rem;
+}
+
+.invite-code strong {
+  color: var(--on-felt);
+  letter-spacing: 0.08em;
+}
+
+.lobby-seats {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.lobby-seat {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: rgb(20 4 9 / 0.45);
+  box-shadow: inset 0 0 0 1px rgb(246 236 217 / 0.1);
+}
+
+.lobby-seat-you {
+  box-shadow: inset 0 0 0 2px var(--brass);
+}
+
+.lobby-seat-number {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--stock);
+  color: var(--felt);
+  font-weight: 700;
+  font-size: 0.875rem;
+}
+
+.lobby-seat-name {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-weight: 600;
+}
+
+.lobby-seat-empty {
+  flex: 1;
+  color: var(--on-felt-muted);
+  font-size: 0.9375rem;
+}
+
+.lobby-chip {
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 1px 8px;
+  border-radius: 10px;
+  background: var(--brass);
+  color: var(--felt-deep);
+}
+
+.lobby-offline {
+  font-size: 0.8125rem;
+  font-weight: 400;
+  color: #ffb4a6;
+}
+
+.lobby-sit {
+  flex: none;
+}
+
+.lobby-watching,
+.lobby-waiting {
+  color: var(--on-felt-muted);
+}
+
+.lobby-waiting {
+  font-size: 1.125rem;
+}
+
+.rules-list-dark {
+  color: var(--ink-soft);
+}
+
+.join-form {
+  display: grid;
+  gap: 12px;
+  max-width: 420px;
+  margin-top: 24px;
+}
+
+.join-form .name-field {
+  margin: 0;
+}

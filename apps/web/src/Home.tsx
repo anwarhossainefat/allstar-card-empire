@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Hand } from './cards/Hand';
 import { SuitIcon } from './cards/SuitShape';
 import { useServerHealth } from './net/useServerHealth';
-import { ConnectionCheck } from './ConnectionCheck';
+import { JoinByCode } from './JoinByCode';
 import { dealDemo, type DemoMode } from './demo';
 
 const GAMES = [
@@ -82,7 +82,7 @@ export function Home() {
               <a className="btn btn-primary btn-large" href="#/call-bridge">
                 Play Call Bridge
               </a>
-              <span className="hero-note">Against the computer. Online rooms are coming next.</span>
+              <span className="hero-note">Against the computer, or create a room for friends.</span>
             </div>
           </div>
 
@@ -156,7 +156,7 @@ export function Home() {
           </table>
         </section>
 
-        <ConnectionCheck />
+        <JoinByCode />
       </main>
 
       <footer className="footer">

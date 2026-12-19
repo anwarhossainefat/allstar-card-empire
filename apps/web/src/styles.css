@@ -574,3 +574,8 @@ a.btn {
     transition-duration: 1ms !important;
   }
 }
+
+.code-input {
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+}

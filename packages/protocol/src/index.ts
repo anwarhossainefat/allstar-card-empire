@@ -1,0 +1,201 @@
+/**
+ * The language spoken between a browser and a game room.
+ *
+ * Both the website and the server import this file, so a message type can never
+ * drift out of sync between them. Everything arriving from a browser is checked
+ * with `parseClientMessage` before the server trusts it.
+ */
+import type { CallBridgeAction, CallBridgeConfig, CallBridgeView } from '@ace/call-bridge';
+import type { CardId } from '@ace/engine-core';
+
+/* ---------- Browser -> room ---------- */
+
+export type ClientMessage =
+  /** First message after connecting: who you are. */
+  | { type: 'hello'; playerId: string; name: string }
+  /** Lobby: move to an empty seat. */
+  | { type: 'sit'; seat: number }
+  /** Lobby, host only: change the rules or table size. */
+  | { type: 'setConfig'; config: CallBridgeConfig }
+  /** Lobby, host only: start the game (empty seats get computer players). */
+  | { type: 'start' }
+  /** In game: call, play a card, next round, or end an open-ended game. */
+  | { type: 'action'; action: CallBridgeAction }
+  /** After the game, host only: everyone back to the lobby. */
+  | { type: 'rematch' }
+  /** Leave the room for good (a computer player takes your seat mid-game). */
+  | { type: 'leave' }
+  | { type: 'ping'; at: number };
+
+/* ---------- Room -> browser ---------- */
+
+export interface SeatView {
+  kind: 'human' | 'bot' | 'empty';
+  name: string | null;
+  connected: boolean;
+  /** A human who is offline mid-game: a computer player is covering for them. */
+  away: boolean;
+  host: boolean;
+}
+
+export type RoomPhase = 'lobby' | 'playing' | 'finished';
+
+/** Everything one person in the room may see. Never contains other players' ids or cards. */
+export interface RoomView {
+  code: string;
+  phase: RoomPhase;
+  config: CallBridgeConfig;
+  /** Your seat, or null if you're watching. */
+  you: number | null;
+  isHost: boolean;
+  seats: SeatView[];
+  /** People in the room without a seat. */
+  watching: number;
+  /** Your view of the game (null in the lobby). */
+  game: CallBridgeView | null;
+  /** A finished trick is being shown; the next move waits for it. */
+  holding: boolean;
+}
+
+export type ServerMessage =
+  | { type: 'room'; room: RoomView }
+  | { type: 'error'; message: string }
+  | { type: 'pong'; at: number }
+  /** The room can't be used (doesn't exist, or you left). The browser stops reconnecting. */
+  | { type: 'gone'; reason: 'not-found' | 'left' };
+
+/* ---------- Room codes, player ids, names ---------- */
+
+/** 6 characters, no look-alikes (no 0/O, 1/I/L). */
+export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+export const ROOM_CODE_LENGTH = 6;
+export const ROOM_CODE_PATTERN = /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6}$/;
+
+export function randomRoomCode(): string {
+  const bytes = new Uint8Array(ROOM_CODE_LENGTH);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => ROOM_CODE_ALPHABET[b % ROOM_CODE_ALPHABET.length]).join('');
+}
+
+export function normalizeRoomCode(input: string): string {
+  return input
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '');
+}
+
+/** Player ids are random 32-character hex strings kept in the browser. They act as a seat key. */
+export const PLAYER_ID_PATTERN = /^[0-9a-f]{32}$/;
+
+export function randomPlayerId(): string {
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** Nicknames: control characters removed, trimmed, at most 20 characters. */
+export function cleanNickname(name: string): string | null {
+  const cleaned = name
+    .replace(/\p{Cc}/gu, '')
+    .trim()
+    .slice(0, 20);
+  return cleaned.length > 0 ? cleaned : null;
+}
+
+/* ---------- Validation of browser messages ---------- */
+
+type Json = Record<string, unknown>;
+
+const isObject = (v: unknown): v is Json =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
+const isInt = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v);
+
+const CONFIG_BOOLEANS = [
+  'bigCallBonus',
+  'mustBeat',
+  'mustTrump',
+  'sideOffAnnouncement',
+  'redealNoSpades',
+  'redealNoFaceCards',
+  'redealLowCalls',
+] as const;
+
+function parseConfig(v: unknown): CallBridgeConfig | null {
+  if (!isObject(v)) return null;
+  if (!isInt(v.players)) return null;
+  if (!(v.rounds === null || isInt(v.rounds))) return null;
+  if (v.scoring !== 'callbreak' && v.scoring !== 'exact-or-one-more') return null;
+  if (v.minCall !== 1 && v.minCall !== 2) return null;
+  for (const key of CONFIG_BOOLEANS) if (typeof v[key] !== 'boolean') return null;
+  return {
+    players: v.players,
+    rounds: v.rounds as number | null,
+    scoring: v.scoring,
+    minCall: v.minCall,
+    bigCallBonus: v.bigCallBonus as boolean,
+    mustBeat: v.mustBeat as boolean,
+    mustTrump: v.mustTrump as boolean,
+    sideOffAnnouncement: v.sideOffAnnouncement as boolean,
+    redealNoSpades: v.redealNoSpades as boolean,
+    redealNoFaceCards: v.redealNoFaceCards as boolean,
+    redealLowCalls: v.redealLowCalls as boolean,
+  };
+}
+
+function parseAction(v: unknown): CallBridgeAction | null {
+  if (!isObject(v)) return null;
+  switch (v.type) {
+    case 'call':
+      return isInt(v.value) ? { type: 'call', value: v.value } : null;
+    case 'play':
+      return typeof v.card === 'string' && /^[2-9TJQKA][SHDC]$/.test(v.card)
+        ? { type: 'play', card: v.card as CardId }
+        : null;
+    case 'continue':
+      return { type: 'continue' };
+    case 'end':
+      return { type: 'end' };
+    default:
+      return null;
+  }
+}
+
+/** Turns raw WebSocket text into a trusted message, or null if it's malformed. */
+export function parseClientMessage(raw: string): ClientMessage | null {
+  if (raw.length > 4000) return null;
+  let data: unknown;
+  try {
+    data = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!isObject(data)) return null;
+  switch (data.type) {
+    case 'hello':
+      return typeof data.playerId === 'string' &&
+        PLAYER_ID_PATTERN.test(data.playerId) &&
+        typeof data.name === 'string'
+        ? { type: 'hello', playerId: data.playerId, name: data.name }
+        : null;
+    case 'sit':
+      return isInt(data.seat) ? { type: 'sit', seat: data.seat } : null;
+    case 'setConfig': {
+      const config = parseConfig(data.config);
+      return config ? { type: 'setConfig', config } : null;
+    }
+    case 'start':
+      return { type: 'start' };
+    case 'action': {
+      const action = parseAction(data.action);
+      return action ? { type: 'action', action } : null;
+    }
+    case 'rematch':
+      return { type: 'rematch' };
+    case 'leave':
+      return { type: 'leave' };
+    case 'ping':
+      return typeof data.at === 'number' ? { type: 'ping', at: data.at } : null;
+    default:
+      return null;
+  }
+}

@@ -8,9 +8,10 @@
 allstar-card-empire/
 ├── apps/
 │   ├── web/            React website (Vite)
-│   └── server/         Cloudflare Worker: serves the website, the API and game rooms
+│   └── server/         Cloudflare Worker: website, API, and one Durable Object per game room
 ├── packages/
 │   ├── engine-core/    Cards, decks, seeded shuffle, dealing, the game plugin contract
+│   ├── protocol/       Messages between browsers and game rooms (shared by web and server)
 │   └── games/
 │       └── call-bridge/  Call Bridge rules (all regional presets) and the computer player
 ├── docs/rules/         Plain-language rules for each game
@@ -38,12 +39,13 @@ Stop `pnpm dev` with **Control + C**.
 
 - **The server is the referee.** Each room is a Cloudflare Durable Object that holds the deck and every hand. Browsers only ever receive what that player is allowed to see.
 - **Rules are pure TypeScript.** Game logic lives in `packages/` with no UI or network code, so the server, the browser (vs-AI mode) and tests all share it.
+- **Rooms survive hiccups.** Room state is saved after every move. If a player drops, a computer player covers their turns after 30 seconds, and they get their seat back when they return.
 - **Every shuffle has a seed.** The same seed always gives the same deal, so any game can be replayed exactly.
 
 ## Roadmap
 
 - [x] Phase 0: foundation, card design, first deploy
 - [x] Phase 1: Call Bridge vs AI (International, Bangladesh classic and Custom rules, 3–6 players)
-- [ ] Phase 2: online multiplayer rooms with invite links
+- [x] Phase 2: online rooms with invite links, lobby, computer players for empty seats, reconnects
 - [ ] Phase 3: polish (animations, sounds, mobile)
 - [ ] Phase 4+: Spades, Hearts, 29, Judgement
