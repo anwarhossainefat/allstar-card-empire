@@ -11,6 +11,7 @@ import { Avatar, ComputerIcon } from '../../ui/Avatar';
 import { Modal } from '../../ui/Modal';
 import { Crown } from '../../ui/Crown';
 import { Fireworks } from './Fireworks';
+import { RoundCrown } from './RoundCrown';
 import { TopBar } from '../../ui/TopBar';
 import { PORTRAIT_PHONE_QUERY, useMediaQuery } from '../../ui/gameMode';
 import { RotateNotice } from '../../ui/RotateNotice';
@@ -94,6 +95,8 @@ export interface TrickTableModel {
   cue?: PlayCue | null;
   /** Seats that won the game: they get a crown. */
   winners?: readonly number[];
+  /** Seats that won the round that just ended (a team, or several on a tie): a crown flies to them. */
+  roundWinners?: readonly number[];
   /** Shown when a round ends, before the results (Hearts: shooting the moon). */
   roundEndShow?: ((show: RoundEndShow) => ReactNode) | null;
   /** Shown above the table (e.g. team scores). */
@@ -169,8 +172,13 @@ export function TrickTable(props: TrickTableProps) {
   const endKey = `${model.dealKey}:${model.stage}`;
   const [seenEnd, setSeenEnd] = useState<string | null>(roundEnded ? endKey : null);
   const [endStep, setEndStep] = useState<{ key: string; step: number }>({ key: '', step: 0 });
-  const steps: ('show' | 'fireworks')[] = [];
+  const roundWinners = model.roundWinners ?? [];
+  const steps: ('show' | 'roundCrown' | 'fireworks')[] = [];
   if (model.roundEndShow) steps.push('show');
+  // A crown for the round's winner; at the end of the game the fireworks do that job.
+  if (model.stage === 'roundOver' && roundWinners.length > 0 && roundWinners.length < n) {
+    steps.push('roundCrown');
+  }
   if (model.stage === 'gameOver' && (model.winners?.length ?? 0) > 0) steps.push('fireworks');
   const celebrating = roundEnded && seenEnd !== endKey && steps.length > 0;
   const step = endStep.key === endKey ? endStep.step : 0;
@@ -318,6 +326,15 @@ export function TrickTable(props: TrickTableProps) {
             ? model.roundEndShow({ angleOf, onDone: nextStep })
             : null}
 
+          {celebrating && steps[step] === 'roundCrown' ? (
+            <RoundCrown
+              key={endKey}
+              angles={roundWinners.map(angleOf)}
+              caption={roundWinnersText(roundWinners, names, me)}
+              onDone={nextStep}
+            />
+          ) : null}
+
           {deal ? (
             <DealAnimation
               key={deal.key}
@@ -391,6 +408,12 @@ function winnersText(winners: readonly number[], names: string[], me: number | n
     return others.length === 0 ? 'You win!' : `You and ${others.join(' and ')} win!`;
   }
   return others.length === 1 ? `${others[0]} wins!` : `${others.join(' and ')} win!`;
+}
+
+/** "You win the round", "Nadia wins the round", "You and Rafi win the round" */
+function roundWinnersText(winners: readonly number[], names: string[], me: number | null): string {
+  const text = winnersText(winners, names, me).replace(/!$/, '');
+  return `${text} the round`;
 }
 
 /** The last finished trick: each player's card and who took it. */

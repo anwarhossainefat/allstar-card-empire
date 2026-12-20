@@ -116,6 +116,7 @@ export function HeartsTable({
       (view.phase === 'passing' ? view.passed.every((p) => !p) : view.passDirection === 'none'),
     youWon: me !== null && view.winner === me,
     cue: heartsCue(view),
+    roundWinners: roundWinnerSeats(view),
     winners: view.phase === 'gameOver' && view.winner !== null ? [view.winner] : [],
     roundEndShow: moonShow(view, names, me),
     status: statusText(view, names, me),
@@ -200,6 +201,14 @@ export function HeartsTable({
       banner={banner}
     />
   );
+}
+
+/** Whoever added the fewest points this round (the shooter, after a moon). */
+function roundWinnerSeats(view: HeartsView): number[] {
+  const last = view.results.at(-1);
+  if (!last || last.round !== view.round) return [];
+  const best = Math.min(...last.points);
+  return last.points.flatMap((p, seat) => (p === best ? [seat] : []));
 }
 
 /** The Q♠ landing, or the first heart of the round. */

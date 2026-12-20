@@ -188,6 +188,14 @@ export const sound = {
     const ac = audio();
     if (ac) burst(ac, ac.currentTime, 0.35, 900, 0.12, 0.3);
   },
+  /** A round's winner gets the crown: a light, rising sparkle. */
+  roundWon() {
+    const ac = audio();
+    if (!ac) return;
+    const t = ac.currentTime;
+    [784, 988, 1175, 1568].forEach((f, i) => tone(ac, t + 0.15 + i * 0.07, f, 0.35, 0.045, 'sine'));
+    burst(ac, t + 0.6, 0.2, 5200, 0.05, 1.5);
+  },
   gameWon() {
     const ac = audio();
     if (!ac) return;

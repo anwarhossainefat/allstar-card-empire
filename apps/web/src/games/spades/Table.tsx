@@ -92,6 +92,7 @@ export function SpadesTable({
     freshDeal: view.phase === 'bidding' && view.bids.every((b) => b === null),
     youWon: me !== null && view.winner === teamOf(me),
     cue: spadeCutCue(view.trick, view.lastTrick),
+    roundWinners: roundWinnerSeats(view, names.length),
     winners:
       view.phase === 'gameOver' && view.winner !== null
         ? names.map((_, seat) => seat).filter((seat) => teamOf(seat) === view.winner)
@@ -181,6 +182,16 @@ export function SpadesTable({
       banner={banner}
     />
   );
+}
+
+/** Both players of the team that scored more this round (none on a tie). */
+function roundWinnerSeats(view: SpadesView, players: number): number[] {
+  const last = view.results.at(-1);
+  if (!last || last.round !== view.round) return [];
+  const [a, b] = [last.teams[0].points, last.teams[1].points];
+  if (a === b) return [];
+  const team = a > b ? 0 : 1;
+  return Array.from({ length: players }, (_, s) => s).filter((s) => teamOf(s) === team);
 }
 
 function statusText(view: SpadesView, names: string[], me: number | null): string {

@@ -102,6 +102,7 @@ export function CallBridgeTable({
     freshDeal: view.phase === 'calling' && view.calls.every((c) => c === null),
     youWon: me !== null && winners(view).includes(me),
     cue: spadeCutCue(view.trick, view.lastTrick),
+    roundWinners: roundWinnerSeats(view),
     winners: view.phase === 'gameOver' ? winners(view) : [],
     status: statusText(view, names, me),
     seatStats: (seat, turnNow) => {
@@ -158,6 +159,14 @@ export function CallBridgeTable({
 }
 
 /* ---------- Status line ---------- */
+
+/** Whoever scored the most this round (everyone tied for the most). */
+function roundWinnerSeats(view: CallBridgeView): number[] {
+  const last = view.results.at(-1);
+  if (!last || last.round !== view.round) return [];
+  const best = Math.max(...last.points);
+  return last.points.flatMap((p, seat) => (p === best ? [seat] : []));
+}
 
 function statusText(view: CallBridgeView, names: string[], me: number | null): string {
   const name = (seat: number | null) => (seat === null ? '' : (names[seat] ?? ''));
