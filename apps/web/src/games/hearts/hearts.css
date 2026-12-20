@@ -1,0 +1,148 @@
+/* Hearts: passing cards, points taken, and the lowest score in score tables. */
+
+/* ---------- Passing ---------- */
+
+.pass-panel {
+  width: min(86%, 320px);
+  padding: 14px 18px 16px;
+}
+
+.pass-panel h2 {
+  font-size: 1.25rem;
+}
+
+.pass-panel p {
+  margin: 4px 0 10px;
+}
+
+.pass-slots {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+/* An empty slot for each card still to choose; it fills in as you pick. */
+.pass-slot {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 30px;
+  border: 1.5px dashed var(--ink-soft);
+  border-radius: 6px;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1rem;
+}
+
+.pass-slot-full {
+  border: 1.5px solid var(--brass-deep);
+  background: #fff8e6;
+}
+
+.pass-panel-done {
+  width: min(80%, 280px);
+  padding: 10px 14px;
+}
+
+.pass-panel-done p {
+  margin: 0;
+}
+
+.passed-mark {
+  color: #a8d8a0;
+  font-weight: 600;
+}
+
+.passed-mark::before {
+  content: '✓ ';
+}
+
+.choosing-mark {
+  color: var(--on-felt-muted);
+  font-style: italic;
+}
+
+/* ---------- Points ---------- */
+
+.taken-points {
+  white-space: nowrap;
+}
+
+.taken-heart {
+  margin-right: 3px;
+  color: #ff8f8f;
+}
+
+.queen-flag {
+  display: inline-block;
+  margin-top: 2px;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: #f0c97a;
+  color: var(--felt-deep);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.hearts-low {
+  color: var(--brass-deep);
+  font-weight: 700;
+}
+
+.moon-note {
+  margin: 4px 0 10px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: #fff3d6;
+  color: var(--ink);
+}
+
+.hearts-result td,
+.hearts-result th {
+  text-align: left;
+}
+
+/* ---------- Phones in landscape ---------- */
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .pass-panel {
+    width: min(70%, 300px);
+    padding: 8px 12px 10px;
+  }
+
+  .pass-panel h2 {
+    font-size: 1rem;
+  }
+
+  /* The waiting message is the whole panel, so it stays (other panel help text is hidden here). */
+  .pass-panel-done p {
+    display: block;
+    margin: 0;
+    font-size: 0.8125rem;
+  }
+
+  .pass-panel-done {
+    padding: 6px 12px;
+  }
+
+  .pass-slots {
+    margin-bottom: 6px;
+  }
+
+  .pass-slot {
+    width: 34px;
+    height: 24px;
+    font-size: 0.875rem;
+  }
+
+  .pass-panel .btn {
+    padding: 4px 12px;
+    font-size: 0.875rem;
+  }
+
+  .queen-flag {
+    font-size: 0.625rem;
+    padding: 0 4px;
+  }
+}

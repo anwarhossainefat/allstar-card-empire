@@ -209,3 +209,10 @@
 .lobby-shuffle {
   margin-top: 10px;
 }
+
+/* Under a host's rules form: the rules in plain words, a little apart from the controls. */
+.lobby-rules-summary {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid rgb(255 255 255 / 0.12);
+}

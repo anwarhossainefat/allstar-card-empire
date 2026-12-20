@@ -4,7 +4,7 @@
  * Routes:
  *   GET  /api/health             -> "is the server alive?"
  *   POST /api/rooms              -> create a room: { playerId, config, options } -> { code }
- *                                   (the rules object says which game: Call Bridge or Spades)
+ *                                   (the rules object says which game: Call Bridge, Spades or Hearts)
  *   GET  /api/rooms/:code        -> does this room exist? -> { exists }
  *   GET  /api/rooms/:code/ws     -> WebSocket into the room
  *   everything else              -> the React website (static assets)

@@ -111,3 +111,22 @@ describe('Spades messages', () => {
     expect(kindOfConfig(config)).toBe('spades');
   });
 });
+
+describe('Hearts messages', () => {
+  it('accepts passes and Hearts rules, and rejects bad ones', () => {
+    const pass = { type: 'action', action: { type: 'pass', cards: ['QS', 'AH', '2D'] } };
+    expect(parseClientMessage(JSON.stringify(pass))).toEqual(pass);
+    const tooMany = { type: 'action', action: { type: 'pass', cards: ['QS', 'AH', '2D', '3D'] } };
+    expect(parseClientMessage(JSON.stringify(tooMany))).toBe(null);
+    const junk = { type: 'action', action: { type: 'pass', cards: ['XX'] } };
+    expect(parseClientMessage(JSON.stringify(junk))).toBe(null);
+    const config = { players: 5, target: 150, passCount: 2, passCycle: 'left-right' };
+    expect(parseClientMessage(JSON.stringify({ type: 'setConfig', config }))).toEqual({
+      type: 'setConfig',
+      config,
+    });
+    expect(kindOfConfig(config as never)).toBe('hearts');
+    const bad = { ...config, passCycle: 'across' };
+    expect(parseClientMessage(JSON.stringify({ type: 'setConfig', config: bad }))).toBe(null);
+  });
+});

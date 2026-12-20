@@ -19,9 +19,10 @@ export interface LocalGameRules<State, Action> {
   apply: (state: State, seat: number, action: Action) => State;
   /** The computer's move for `seat`, or null. */
   choose: (state: State, seat: number) => Action | null;
-  turn: (state: State) => number | null;
-  /** 'bid' or 'play' while someone must act; null between rounds. */
-  stage: (state: State) => 'bid' | 'play' | null;
+  /** Seats that must act now: usually one, several at once while passing cards. */
+  waiting: (state: State) => number[];
+  /** 'bid', 'pass' or 'play' while someone must act; null between rounds. */
+  stage: (state: State) => 'bid' | 'pass' | 'play' | null;
   /** Changes with every new deal. */
   dealKey: (state: State) => string;
   completedTricks: (state: State) => number;
@@ -62,21 +63,26 @@ export function useLocalTrickGame<State, Action>(
     return () => clearTimeout(timer);
   }, [holding]);
 
-  // Computer players take their turns.
+  // Computer players take their turns. While passing they all choose at once.
   useEffect(() => {
     const r = rulesRef.current;
-    const seat = r.turn(state);
     const stage = r.stage(state);
-    if (paused || holding || seat === null || seat === HUMAN_SEAT || stage === null) return;
+    const bots = r.waiting(state).filter((seat) => seat !== HUMAN_SEAT);
+    if (paused || holding || bots.length === 0 || stage === null) return;
+    const seats = stage === 'pass' ? bots : bots.slice(0, 1);
     const timer = setTimeout(
       () => {
         setState((current) => {
-          if (r.turn(current) !== seat) return current;
-          const action = r.choose(current, seat);
-          return action ? r.apply(current, seat, action) : current;
+          let next = current;
+          for (const seat of seats) {
+            if (!r.waiting(next).includes(seat)) continue;
+            const action = r.choose(next, seat);
+            if (action) next = r.apply(next, seat, action);
+          }
+          return next;
         });
       },
-      stage === 'bid' ? TIMING.botBid : TIMING.botPlay,
+      stage === 'play' ? TIMING.botPlay : TIMING.botBid,
     );
     return () => clearTimeout(timer);
   }, [state, holding, paused]);

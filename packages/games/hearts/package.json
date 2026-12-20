@@ -1,0 +1,17 @@
+{
+  "name": "@ace/hearts",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Hearts for 3 to 8 players: rules engine and computer players.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@ace/engine-core": "workspace:*"
+  }
+}

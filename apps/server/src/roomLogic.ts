@@ -351,12 +351,15 @@ function afterMove(room: RoomState, before: GameState, after: GameState, now: nu
   const game = gameOf(room);
   const sameDeal = game.dealKey(after) === game.dealKey(before);
   const trickDone = sameDeal && game.completedTricks(after) > game.completedTricks(before);
-  const newDeal = !sameDeal && game.stage(after) === 'bid';
+  const newDeal = !sameDeal && game.stage(after) !== null;
+  // While everyone chooses cards to pass, the clock keeps running from the start of
+  // passing: one player passing doesn't give the others more time.
+  const stillPassing = sameDeal && game.stage(before) === 'pass' && game.stage(after) === 'pass';
   return {
     ...room,
     game: after,
     // After a new deal, everyone watches the cards being dealt before the first move.
-    lastActionAt: newDeal ? now + dealTime(room, after) : now,
+    lastActionAt: newDeal ? now + dealTime(room, after) : stillPassing ? room.lastActionAt : now,
     holdUntil: trickDone ? now + TIMING.trickHold : null,
   };
 }
@@ -368,26 +371,37 @@ export function dealTime(room: RoomState, game: GameState): number {
 
 /* ---------- Time passing: computer players, away players, host hand-over ---------- */
 
-/** When the seat whose turn it is will be played automatically (bot or away player). */
+/**
+ * The next seat to be played automatically (a computer player, an away player, or a
+ * connected player whose turn timer ran out), and when. While passing several seats
+ * wait at once; the earliest goes first.
+ */
 export function autoMoveDue(room: RoomState): { seat: Seat; at: number } | null {
   const game = room.game;
   if (!game || room.holdUntil !== null) return null;
   const stage = gameOf(room).stage(game);
   if (stage === null) return null;
-  const seat = gameOf(room).turn(game);
-  if (seat === null) return null;
-  const delay = stage === 'bid' ? TIMING.botCall : TIMING.botPlay;
+  let due: { seat: Seat; at: number } | null = null;
+  for (const seat of gameOf(room).waiting(game)) {
+    const at = autoMoveTime(room, seat, stage);
+    if (at !== null && (due === null || at < due.at)) due = { seat, at };
+  }
+  return due;
+}
+
+function autoMoveTime(room: RoomState, seat: Seat, stage: 'bid' | 'pass' | 'play'): number | null {
+  const delay = stage === 'play' ? TIMING.botPlay : TIMING.botCall;
   const playerId = room.seats[seat];
-  if (playerId === null || playerId === undefined) return { seat, at: room.lastActionAt + delay };
+  if (playerId === null || playerId === undefined) return room.lastActionAt + delay;
   const member = room.members[playerId];
   if (!member) return null;
   if (member.connected) {
     // Connected players only get played for when the turn timer runs out.
     const limit = room.options.turnSeconds;
-    return limit === null ? null : { seat, at: room.lastActionAt + limit * 1000 };
+    return limit === null ? null : room.lastActionAt + limit * 1000;
   }
   const awayAt = (member.disconnectedAt ?? 0) + TIMING.awayGrace;
-  return { seat, at: Math.max(room.lastActionAt + delay, awayAt) };
+  return Math.max(room.lastActionAt + delay, awayAt);
 }
 
 /** Which seat a reaction comes from (only seated players can react, and only in a game). */
@@ -520,9 +534,14 @@ function turnRemaining(room: RoomState, now: number): number | null {
   const limit = room.options.turnSeconds;
   const game = room.game;
   if (limit === null || !game || room.holdUntil !== null) return null;
-  const turn = gameOf(room).turn(game);
-  if (turn === null || gameOf(room).stage(game) === null) return null;
-  const playerId = room.seats[turn];
-  if (!playerId || !room.members[playerId]?.connected) return null;
+  if (gameOf(room).stage(game) === null) return null;
+  // Runs while any connected player still has to act (everyone passing shares one clock).
+  const someoneTimed = gameOf(room)
+    .waiting(game)
+    .some((seat) => {
+      const playerId = room.seats[seat];
+      return !!playerId && !!room.members[playerId]?.connected;
+    });
+  if (!someoneTimed) return null;
   return Math.max(0, room.lastActionAt + limit * 1000 - now);
 }

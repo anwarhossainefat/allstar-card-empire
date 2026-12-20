@@ -43,7 +43,7 @@ export function SpadesLocalGame({
       setup: () => setupSpades({ config: session.config, seed: randomSeed() }),
       apply: applyAction,
       choose: (state, seat) => chooseAction(getPlayerView(state, seat), session.botLevel),
-      turn: (state) => state.turn,
+      waiting: (state) => (state.turn === null ? [] : [state.turn]),
       stage: (state) =>
         state.phase === 'bidding' ? 'bid' : state.phase === 'playing' ? 'play' : null,
       dealKey: (state) => String(state.round),

@@ -14,6 +14,7 @@
   "dependencies": {
     "@ace/call-bridge": "workspace:*",
     "@ace/engine-core": "workspace:*",
+    "@ace/hearts": "workspace:*",
     "@ace/spades": "workspace:*"
   }
 }

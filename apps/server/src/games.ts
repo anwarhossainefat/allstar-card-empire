@@ -4,6 +4,7 @@
  */
 import type { Seat } from '@ace/engine-core';
 import * as cb from '@ace/call-bridge';
+import * as ht from '@ace/hearts';
 import * as sp from '@ace/spades';
 import {
   kindOfConfig,
@@ -13,7 +14,7 @@ import {
   type RoomGame,
 } from '@ace/protocol';
 
-export type GameState = cb.CallBridgeState | sp.SpadesState;
+export type GameState = cb.CallBridgeState | sp.SpadesState | ht.HeartsState;
 
 /** Lets a room drive a game: set it up, apply moves, show views, play for empty seats. */
 export interface GameAdapter {
@@ -25,9 +26,13 @@ export interface GameAdapter {
   /** The rules and one seat's view, ready to send. */
   view(config: GameConfig, state: GameState | null, seat: Seat): RoomGame;
   choose(state: GameState, seat: Seat, level: cb.BotLevel): GameAction | null;
-  turn(state: GameState): Seat | null;
-  /** 'bid' while players call or bid, 'play' while playing cards, null between rounds. */
-  stage(state: GameState): 'bid' | 'play' | null;
+  /** Seats that must act now: one, or several at once (everyone passing cards in Hearts). */
+  waiting(state: GameState): Seat[];
+  /**
+   * 'bid' while players call or bid, 'pass' while everyone chooses cards to pass,
+   * 'play' while playing cards, null between rounds.
+   */
+  stage(state: GameState): 'bid' | 'pass' | 'play' | null;
   over(state: GameState): boolean;
   /** Identifies one deal: changes with every new round or redeal. */
   dealKey(state: GameState): string;
@@ -44,6 +49,8 @@ const cardsIn = (
   tricks: readonly unknown[],
   players: number,
 ) => hands.reduce((sum, h) => sum + h.length, 0) + tricks.length * players;
+
+const one = (seat: Seat | null): Seat[] => (seat === null ? [] : [seat]);
 
 const callBridge: GameAdapter = {
   kind: 'call-bridge',
@@ -67,7 +74,7 @@ const callBridge: GameAdapter = {
   }),
   choose: (state, seat, level) =>
     cb.chooseAction(cb.getPlayerView(state as cb.CallBridgeState, seat), level),
-  turn: (state) => (state as cb.CallBridgeState).turn,
+  waiting: (state) => one((state as cb.CallBridgeState).turn),
   stage: (state) => {
     const phase = (state as cb.CallBridgeState).phase;
     return phase === 'calling' ? 'bid' : phase === 'playing' ? 'play' : null;
@@ -99,7 +106,7 @@ const spades: GameAdapter = {
   }),
   choose: (state, seat, level) =>
     sp.chooseAction(sp.getPlayerView(state as sp.SpadesState, seat), level),
-  turn: (state) => (state as sp.SpadesState).turn,
+  waiting: (state) => one((state as sp.SpadesState).turn),
   stage: (state) => {
     const phase = (state as sp.SpadesState).phase;
     return phase === 'bidding' ? 'bid' : phase === 'playing' ? 'play' : null;
@@ -114,9 +121,45 @@ const spades: GameAdapter = {
   hostOnly: () => false,
 };
 
+const hearts: GameAdapter = {
+  kind: 'hearts',
+  validate: (config) => {
+    const c = config as ht.HeartsConfig;
+    if (c.players < ht.MIN_PLAYERS || c.players > ht.MAX_PLAYERS_IN_APP) {
+      throw new Error(`Tables have ${ht.MIN_PLAYERS} to ${ht.MAX_PLAYERS_IN_APP} seats.`);
+    }
+    ht.validateHeartsConfig(c);
+  },
+  setup: (config, seed, firstDealer) =>
+    ht.setupHearts({ config: config as ht.HeartsConfig, seed, firstDealer }),
+  apply: (state, seat, action) =>
+    ht.applyAction(state as ht.HeartsState, seat, action as ht.HeartsAction),
+  view: (config, state, seat) => ({
+    kind: 'hearts',
+    config: config as ht.HeartsConfig,
+    game: state ? ht.getPlayerView(state as ht.HeartsState, seat) : null,
+  }),
+  choose: (state, seat, level) =>
+    ht.chooseAction(ht.getPlayerView(state as ht.HeartsState, seat), level),
+  waiting: (state) => ht.waitingSeats(state as ht.HeartsState),
+  stage: (state) => {
+    const phase = (state as ht.HeartsState).phase;
+    return phase === 'passing' ? 'pass' : phase === 'playing' ? 'play' : null;
+  },
+  over: (state) => (state as ht.HeartsState).phase === 'gameOver',
+  dealKey: (state) => String((state as ht.HeartsState).round),
+  cardsDealt: (state) => {
+    const s = state as ht.HeartsState;
+    return s.config.players * ht.cardsEach(s.config.players);
+  },
+  completedTricks: (state) => (state as ht.HeartsState).tricks.length,
+  hostOnly: () => false,
+};
+
 export const ADAPTERS: Readonly<Record<GameKind, GameAdapter>> = {
   'call-bridge': callBridge,
   spades,
+  hearts,
 };
 
 export function adapterFor(config: GameConfig): GameAdapter {

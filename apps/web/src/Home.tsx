@@ -22,8 +22,9 @@ const GAMES = [
   {
     name: 'Hearts',
     rules: 'Dodge every heart and the queen of spades, or take them all.',
-    players: '4 players',
-    status: 'Planned',
+    players: '3 to 6 players',
+    status: 'Play now',
+    href: '#/hearts',
   },
   {
     name: '29',

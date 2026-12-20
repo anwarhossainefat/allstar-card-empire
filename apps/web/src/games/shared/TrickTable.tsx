@@ -23,8 +23,11 @@ export interface PlayedCard {
 
 export type SeatNote = 'bot' | 'away' | null;
 
-/** Where the game is: players bidding/calling, playing cards, or between rounds. */
-export type TableStage = 'bid' | 'play' | 'roundOver' | 'gameOver';
+/** Where the game is: players bidding/calling, passing cards, playing cards, or between rounds. */
+export type TableStage = 'bid' | 'pass' | 'play' | 'roundOver' | 'gameOver';
+
+/** Active stages: someone has to do something. */
+const acting = (stage: TableStage) => stage === 'bid' || stage === 'pass' || stage === 'play';
 
 /** Everything about the game that the shared table draws. Built by each game from its view. */
 export interface TrickTableModel {
@@ -56,8 +59,12 @@ export interface TrickTableModel {
   seatFlag?: (seat: number) => ReactNode;
   /** Extra class on a seat (e.g. a team colour). */
   seatClass?: (seat: number) => string;
-  /** Shown in the middle of the table when it's your turn to bid or call. */
+  /** Shown in the middle of the table when it's your turn to bid or call (or to pass cards). */
   bidPanel: ReactNode;
+  /** Choosing cards from your hand (passing in Hearts): tap cards to pick them. */
+  picking?: { selected: readonly CardId[]; toggle: (card: CardId) => void };
+  /** Cards to mark in your hand (e.g. the ones you were just passed). */
+  marked?: readonly CardId[];
   /** Shown above the table (e.g. team scores). */
   scoreStrip?: ReactNode;
   /** The Scores dialog body. */
@@ -167,8 +174,7 @@ export function TrickTable(props: TrickTableProps) {
 
         <div className="felt" style={{ '--n': n } as CSSProperties}>
           {names.map((name, seat) => {
-            const isTurn =
-              !dealing && model.turn === seat && (model.stage === 'bid' || model.stage === 'play');
+            const isTurn = !dealing && model.turn === seat && acting(model.stage);
             const angle = seatAngle((seat - bottom + n) % n, n);
             return (
               <Seat
@@ -383,6 +389,9 @@ function Hand({
   const cards = sortHand(model.hand.map(parseCard));
   const legal = new Set(model.legal);
   const yourTurn = model.stage === 'play' && model.turn === me && !holding;
+  const picking = model.picking;
+  const picked = new Set(picking?.selected ?? []);
+  const marked = new Set(model.marked ?? []);
   const count = cards.length;
 
   return (
@@ -416,13 +425,37 @@ function Hand({
               </li>
             );
           }
+          if (picking) {
+            const on = picked.has(id);
+            return (
+              <li key={id} className="hand-slot" style={{ '--i': i } as CSSProperties}>
+                <button
+                  type="button"
+                  className={`hand-btn hand-btn-pickable${on ? ' hand-btn-picked' : ''}`}
+                  aria-pressed={on}
+                  onClick={() => picking.toggle(id)}
+                >
+                  <PlayingCard card={card} />
+                </button>
+              </li>
+            );
+          }
           const playable = yourTurn && legal.has(id);
+          const classes = [
+            'hand-btn',
+            playable ? 'hand-btn-playable' : '',
+            yourTurn && !playable ? 'hand-btn-dim' : '',
+            marked.has(id) ? 'hand-btn-new' : '',
+          ]
+            .filter(Boolean)
+            .join(' ');
           return (
             <li key={id} className="hand-slot" style={{ '--i': i } as CSSProperties}>
               <button
                 type="button"
-                className={`hand-btn${playable ? ' hand-btn-playable' : ''}${yourTurn && !playable ? ' hand-btn-dim' : ''}`}
+                className={classes}
                 disabled={!playable}
+                aria-label={marked.has(id) ? 'New card, passed to you' : undefined}
                 onClick={() => onPlay(id)}
               >
                 <PlayingCard card={card} />
@@ -466,16 +499,11 @@ function useTableSounds(
   } | null>(null);
 
   useEffect(() => {
-    const myTurn =
-      me !== null &&
-      model.turn === me &&
-      !holding &&
-      !dealing &&
-      (model.stage === 'bid' || model.stage === 'play');
+    const myTurn = me !== null && model.turn === me && !holding && !dealing && acting(model.stage);
     const p = previous.current;
     if (!p || model.dealKey !== p.dealKey) {
       // The deal animation makes its own sounds, one per card.
-      if (model.stage === 'bid' && !dealing) sound.deal(model.hand.length || 13);
+      if (model.freshDeal && acting(model.stage) && !dealing) sound.deal(model.hand.length || 13);
     } else if (model.playedCount > p.played) {
       sound.card();
     }

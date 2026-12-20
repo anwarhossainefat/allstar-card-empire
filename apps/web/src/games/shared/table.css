@@ -343,6 +343,44 @@
   filter: brightness(0.62) saturate(0.7) drop-shadow(0 2px 3px rgb(20 2 6 / 0.4));
 }
 
+/* Choosing cards (passing in Hearts): every card can be tapped; picked ones rise. */
+.hand-btn-pickable {
+  cursor: pointer;
+}
+
+.hand-btn-pickable:hover {
+  transform: translateY(-6px);
+}
+
+.hand-btn-picked,
+.hand-btn-picked:hover {
+  transform: translateY(-26px);
+  filter: drop-shadow(0 0 0 var(--brass)) drop-shadow(0 0 6px rgb(212 168 75 / 0.85));
+}
+
+/* Cards that were just passed to you. */
+.hand-btn-new {
+  position: relative;
+  filter: drop-shadow(0 0 5px rgb(212 168 75 / 0.9));
+}
+
+/* A gold dot just above the card, on the part that stays visible when cards overlap. */
+.hand-btn-new::after {
+  content: '';
+  position: absolute;
+  top: -12px;
+  left: 28%;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--brass);
+  box-shadow: 0 0 0 2px rgb(20 2 6 / 0.55);
+}
+
+.hand-btn-new.hand-btn-dim {
+  filter: brightness(0.62) saturate(0.7) drop-shadow(0 0 4px rgb(212 168 75 / 0.7));
+}
+
 /* ---------- Results and scores ---------- */
 
 .result-table,
@@ -622,6 +660,11 @@
 
   .hand-btn-playable:hover {
     transform: translateY(-10px);
+  }
+
+  .hand-btn-picked,
+  .hand-btn-picked:hover {
+    transform: translateY(-13px);
   }
 
   .modal {

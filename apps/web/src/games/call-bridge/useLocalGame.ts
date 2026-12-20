@@ -31,7 +31,7 @@ export function useLocalGame(
       setup: () => setupCallBridge({ players: config.players, config, seed: randomSeed() }),
       apply: applyAction,
       choose: (state, seat) => chooseAction(getPlayerView(state, seat), level),
-      turn: (state) => state.turn,
+      waiting: (state) => (state.turn === null ? [] : [state.turn]),
       stage: (state) =>
         state.phase === 'calling' ? 'bid' : state.phase === 'playing' ? 'play' : null,
       dealKey: (state) => `${state.round}-${state.redeals.length}`,

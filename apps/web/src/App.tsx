@@ -5,6 +5,7 @@ import { CallBridgeSetup } from './games/call-bridge/Setup';
 import { LocalGame } from './games/call-bridge/LocalGame';
 import { OnlineRoom } from './room/OnlineRoom';
 import { SpadesLocalGame, SpadesSetup, type SpadesSession } from './games/spades';
+import { HeartsLocalGame, HeartsSetup, type HeartsSession } from './games/hearts';
 import { Redirect, navigate, useRoute } from './router';
 
 export interface GameSession {
@@ -19,6 +20,29 @@ export function App() {
   const route = useRoute();
   const [session, setSession] = useState<GameSession | null>(null);
   const [spades, setSpades] = useState<SpadesSession | null>(null);
+  const [hearts, setHearts] = useState<HeartsSession | null>(null);
+
+  if (route === '/hearts/play') {
+    if (!hearts) return <Redirect to="/hearts" />;
+    return (
+      <HeartsLocalGame
+        key={hearts.id}
+        session={hearts}
+        onPlayAgain={() => setHearts({ ...hearts, id: hearts.id + 1 })}
+      />
+    );
+  }
+
+  if (route === '/hearts') {
+    return (
+      <HeartsSetup
+        onStart={(config, playerName, botLevel) => {
+          setHearts({ config, playerName, botLevel, id: Date.now() });
+          navigate('/hearts/play');
+        }}
+      />
+    );
+  }
 
   if (route === '/spades/play') {
     if (!spades) return <Redirect to="/spades" />;

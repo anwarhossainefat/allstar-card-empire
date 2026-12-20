@@ -2,6 +2,12 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import { BOT_LEVELS, BOT_LEVEL_NAMES, PRESET_NAMES, detectPreset } from '@ace/call-bridge';
 import { SPADES_RULES_LINES, SpadesTable, type SpadesController } from '../games/spades';
 import {
+  HEARTS_RULES_LINES,
+  HeartsRulesForm,
+  HeartsTable,
+  type HeartsController,
+} from '../games/hearts';
+import {
   BOT_AVATARS,
   GAME_NAMES,
   REACTIONS,
@@ -372,7 +378,7 @@ function LobbySeats({ room, send }: Pick<RoomProps, 'room' | 'send'>) {
       {room.you === null ? (
         <p className="lobby-watching">
           The table is full, so you're watching.
-          {room.kind === 'call-bridge' ? ' Ask the host for a bigger table to play.' : ''}
+          {room.kind !== 'spades' ? ' Ask the host for a bigger table to play.' : ''}
         </p>
       ) : null}
     </section>
@@ -382,6 +388,24 @@ function LobbySeats({ room, send }: Pick<RoomProps, 'room' | 'send'>) {
 /* ---------- Lobby rules: each game shows its own ---------- */
 
 function LobbyRules({ room, send }: Pick<RoomProps, 'room' | 'send'>) {
+  if (room.kind === 'hearts') {
+    return (
+      <section className="setup-panel" aria-labelledby="lobby-rules-title">
+        <h2 id="lobby-rules-title">Hearts rules</h2>
+        {room.isHost ? (
+          <HeartsRulesForm
+            config={room.config}
+            onChange={(config) => send({ type: 'setConfig', config })}
+          />
+        ) : null}
+        <ul className={`rules-list rules-list-dark${room.isHost ? ' lobby-rules-summary' : ''}`}>
+          {HEARTS_RULES_LINES(room.config).map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+      </section>
+    );
+  }
   if (room.kind === 'spades') {
     return (
       <section className="setup-panel" aria-labelledby="lobby-rules-title">
@@ -457,6 +481,16 @@ function OnlineTable({
       <OnlineGameOverActions isHost={room.isHost} host={host} send={send} onLeave={onLeave} />
     ),
   };
+
+  if (room.kind === 'hearts') {
+    if (!room.game) return null;
+    const controller: HeartsController = {
+      ...shared,
+      view: room.game,
+      pass: (cards) => action({ type: 'pass', cards }),
+    };
+    return <HeartsTable controller={controller} {...tableProps} />;
+  }
 
   if (room.kind === 'spades') {
     if (!room.game) return null;

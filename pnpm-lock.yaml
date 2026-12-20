@@ -218,6 +218,9 @@ importers:
       '@ace/engine-core':
         specifier: workspace:*
         version: link:../../packages/engine-core
+      '@ace/hearts':
+        specifier: workspace:*
+        version: link:../../packages/games/hearts
       '@ace/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
@@ -237,6 +240,9 @@ importers:
       '@ace/engine-core':
         specifier: workspace:*
         version: link:../../packages/engine-core
+      '@ace/hearts':
+        specifier: workspace:*
+        version: link:../../packages/games/hearts
       '@ace/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
@@ -277,6 +283,12 @@ importers:
         specifier: workspace:*
         version: link:../../engine-core
 
+  packages/games/hearts:
+    dependencies:
+      '@ace/engine-core':
+        specifier: workspace:*
+        version: link:../../engine-core
+
   packages/games/spades:
     dependencies:
       '@ace/engine-core':
@@ -291,6 +303,9 @@ importers:
       '@ace/engine-core':
         specifier: workspace:*
         version: link:../engine-core
+      '@ace/hearts':
+        specifier: workspace:*
+        version: link:../games/hearts
       '@ace/spades':
         specifier: workspace:*
         version: link:../games/spades

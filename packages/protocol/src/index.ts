@@ -13,6 +13,12 @@ import type {
 } from '@ace/call-bridge';
 import type { CardId } from '@ace/engine-core';
 import {
+  parseHeartsConfig,
+  type HeartsAction,
+  type HeartsConfig,
+  type HeartsView,
+} from '@ace/hearts';
+import {
   parseSpadesConfig,
   type SpadesAction,
   type SpadesConfig,
@@ -21,18 +27,23 @@ import {
 
 /* ---------- Games ---------- */
 
-export type GameKind = 'call-bridge' | 'spades';
-export const GAME_KINDS: readonly GameKind[] = ['call-bridge', 'spades'];
+export type GameKind = 'call-bridge' | 'spades' | 'hearts';
+export const GAME_KINDS: readonly GameKind[] = ['call-bridge', 'spades', 'hearts'];
 export const GAME_NAMES: Readonly<Record<GameKind, string>> = {
   'call-bridge': 'Call Bridge',
   spades: 'Spades',
+  hearts: 'Hearts',
 };
 
-export type GameConfig = CallBridgeConfig | SpadesConfig;
-export type GameAction = CallBridgeAction | SpadesAction;
+export type GameConfig = CallBridgeConfig | SpadesConfig | HeartsConfig;
+export type GameAction = CallBridgeAction | SpadesAction | HeartsAction;
 
-/** Which game a (validated) rules object belongs to. Call Bridge rules name a table size. */
+/**
+ * Which game a (validated) rules object belongs to: Hearts rules say how cards are
+ * passed, Call Bridge rules name a table size, and Spades rules do neither.
+ */
 export function kindOfConfig(config: GameConfig): GameKind {
+  if ('passCycle' in config) return 'hearts';
   return 'players' in config ? 'call-bridge' : 'spades';
 }
 
@@ -159,7 +170,8 @@ export type RoomPhase = 'lobby' | 'playing' | 'finished';
 /** The rules and your view of the game, for whichever game the room plays. */
 export type RoomGame =
   | { kind: 'call-bridge'; config: CallBridgeConfig; game: CallBridgeView | null }
-  | { kind: 'spades'; config: SpadesConfig; game: SpadesView | null };
+  | { kind: 'spades'; config: SpadesConfig; game: SpadesView | null }
+  | { kind: 'hearts'; config: HeartsConfig; game: HeartsView | null };
 
 /** Everything one person in the room may see. Never contains other players' ids or cards. */
 export type RoomView = RoomViewBase & RoomGame;
@@ -245,8 +257,9 @@ const CONFIG_BOOLEANS = [
   'redealLowCalls',
 ] as const;
 
-/** Rules for any game: Call Bridge rules (they have a table size) or Spades rules. */
+/** Rules for any game: Hearts rules (they say how cards are passed), Call Bridge rules (they have a table size) or Spades rules. */
 export function parseGameConfig(v: unknown): GameConfig | null {
+  if (isObject(v) && 'passCycle' in v) return parseHeartsConfig(v);
   if (isObject(v) && 'players' in v) return parseConfig(v);
   return parseSpadesConfig(v);
 }
@@ -283,6 +296,12 @@ function parseAction(v: unknown): GameAction | null {
     case 'play':
       return typeof v.card === 'string' && /^[2-9TJQKA][SHDC]$/.test(v.card)
         ? { type: 'play', card: v.card as CardId }
+        : null;
+    case 'pass':
+      return Array.isArray(v.cards) &&
+        v.cards.length <= 3 &&
+        v.cards.every((c) => typeof c === 'string' && /^[2-9TJQKA][SHDC]$/.test(c))
+        ? { type: 'pass', cards: v.cards as CardId[] }
         : null;
     case 'continue':
       return { type: 'continue' };
