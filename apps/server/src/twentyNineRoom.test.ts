@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_HEARTS_CONFIG } from '@ace/hearts';
 import {
   BANGLADESHI_CONFIG,
+  INTERNATIONAL_CONFIG,
   chooseAction,
   getPlayerView,
   waitingSeats,
@@ -56,8 +57,14 @@ describe('29 rooms', () => {
     expect(JSON.stringify(view)).not.toContain(JSON.stringify(game.stock[0]));
   });
 
-  it('plays a whole game to the end with two people and two computer players', () => {
-    let room = send(lobby(), HOST, { type: 'start' });
+  it.each([
+    ['Bangladeshi', BANGLADESHI_CONFIG],
+    ['International', INTERNATIONAL_CONFIG],
+  ])('plays a whole %s game with two people and two computer players', (_name, config) => {
+    let room = send(lobby(), HOST, { type: 'setConfig', config });
+    expect(room.config).toEqual(config);
+    room = send(room, HOST, { type: 'start' });
+    expect((room.game as TwentyNineState).config).toEqual(config);
     let now = T0;
     for (let guard = 0; guard < 60000 && viewFor(room, HOST, now).phase !== 'finished'; guard++) {
       const game = room.game as TwentyNineState;

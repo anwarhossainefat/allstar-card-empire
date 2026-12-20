@@ -177,6 +177,7 @@ export function TwentyNineTable({
             ? view.bidder
             : view.turn,
     hand: view.hand,
+    clockwise: view.config.direction === 'clockwise',
     handCounts: view.handCounts.map(
       (n, s) => n + (s === view.bidder && view.trumpCardDown ? 1 : 0),
     ),
@@ -218,7 +219,8 @@ export function TwentyNineTable({
               className="btn hand-action marriage-btn"
               onClick={() => send({ type: 'marriage' })}
             >
-              Marriage {SUIT_SYMBOL[view.trump as Suit]}K {SUIT_SYMBOL[view.trump as Suit]}Q
+              {marriageWord(view)} {SUIT_SYMBOL[view.trump as Suit]}K{' '}
+              {SUIT_SYMBOL[view.trump as Suit]}Q
             </button>
           ) : null}
           {myTurn && view.canAsk ? (
@@ -406,11 +408,15 @@ function seatFlag(view: TwentyNineView, seat: number): ReactNode {
   if (view.marriage === seat)
     flags.push(
       <span key="m" className="tn-chip">
-        Marriage
+        {marriageWord(view)}
       </span>,
     );
   return flags.length > 0 ? <>{flags}</> : null;
 }
+
+/** International rules call the king and queen of trump a pair. */
+const marriageWord = (view: TwentyNineView) =>
+  view.config.marriage === 'international' ? 'Pair' : 'Marriage';
 
 function statusText(view: TwentyNineView, names: string[], me: number | null): string {
   const name = (seat: number | null) =>
@@ -420,6 +426,7 @@ function statusText(view: TwentyNineView, names: string[], me: number | null): s
       const b = view.bidding;
       if (!b) return '';
       if (b.turn !== me) return `${name(b.turn)} is bidding.`;
+      if (!view.bidOptions.pass) return `Everyone passed: you must bid ${view.config.minBid}.`;
       if (b.high === null) return `Your bid: ${view.config.minBid} or more, or pass.`;
       return view.bidOptions.ditto
         ? `${name(b.leader)} bid ${b.high}. Stay at ${b.high}, raise or pass.`
@@ -501,9 +508,11 @@ function CenterPanel({
       <div className="call-panel tn-bid-panel">
         <h2>Your bid</h2>
         <p>
-          {b.high === null
-            ? `Open the bidding with ${view.config.minBid} or more, or pass.`
-            : `${name(b.leader)} ${b.leader === me ? 'hold' : 'holds'} ${b.high}.${opts.ditto ? ` You may stay at ${b.high} (ditto) or go higher.` : ''}`}
+          {!opts.pass
+            ? `Everyone passed, so the dealer must bid ${view.config.minBid}.`
+            : b.high === null
+              ? `Open the bidding with ${view.config.minBid} or more, or pass.`
+              : `${name(b.leader)} ${b.leader === me ? 'hold' : 'holds'} ${b.high}.${opts.ditto ? ` You may stay at ${b.high} (ditto) or go higher.` : ''}`}
         </p>
         <div className="call-grid tn-bid-grid">
           {/* Holding the same number (ditto) is simply the first choice. */}
@@ -752,6 +761,11 @@ function TeamStrip({
                 .map((s) => (s === me ? 'you' : names[s]))
                 .join(' & ')}
             </span>
+            {view.points !== null && view.bidder !== null && view.singleHand === null ? (
+              <span className="tn-team-points">
+                {view.points[team]} {view.points[team] === 1 ? 'point' : 'points'}
+              </span>
+            ) : null}
           </span>
           <SixTracker value={view.scores[team] as number} />
         </div>
@@ -917,8 +931,12 @@ function RoundResults({
               in <SuitLabel suit={r.trump} />
             </>
           ) : null}
-          {r.target !== r.bid ? <>, needing {r.target} after the marriage</> : null}.{' '}
-          {r.made ? 'Made it!' : 'Missed it.'}
+          {r.target !== r.bid ? (
+            <>
+              , needing {r.target} after the {marriageWord(view).toLowerCase()}
+            </>
+          ) : null}
+          . {r.made ? 'Made it!' : 'Missed it.'}
         </p>
         <table className="result-table tn-result">
           <tbody>

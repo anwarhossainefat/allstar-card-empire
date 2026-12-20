@@ -5,6 +5,7 @@ import {
   DECK_29,
   INTERNATIONAL_CONFIG,
   cardPoints,
+  detectTwentyNinePreset,
   marriageTarget,
   parseTwentyNineConfig,
 } from './config';
@@ -81,6 +82,12 @@ describe('marriage', () => {
   it('International: down 4 to the minimum bid', () => {
     expect(marriageTarget(17, true, INTERNATIONAL_CONFIG)).toBe(15);
     expect(marriageTarget(22, true, INTERNATIONAL_CONFIG)).toBe(18);
+  });
+
+  it('presets are recognised; any change makes the settings custom', () => {
+    expect(detectTwentyNinePreset(BANGLADESHI_CONFIG)).toBe('bangladeshi');
+    expect(detectTwentyNinePreset(INTERNATIONAL_CONFIG)).toBe('international');
+    expect(detectTwentyNinePreset({ ...BANGLADESHI_CONFIG, minBid: 15 })).toBe('custom');
   });
 
   it('only valid settings are accepted', () => {

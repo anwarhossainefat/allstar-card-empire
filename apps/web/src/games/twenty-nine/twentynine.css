@@ -22,6 +22,15 @@
   grid-column: 3;
 }
 
+/* Points taken this round, when the rules show them. */
+.tn-team-points {
+  display: block;
+  margin-top: 1px;
+  font-weight: 500;
+  font-size: 0.8125rem;
+  color: #f3d27a;
+}
+
 .tn-contract {
   grid-row: 1;
   grid-column: 2;
@@ -691,6 +700,10 @@
 
   .tn-strip .team-score-players {
     display: none;
+  }
+
+  .tn-team-points {
+    font-size: 0.6875rem;
   }
 
   .tn-trump-spot-label {

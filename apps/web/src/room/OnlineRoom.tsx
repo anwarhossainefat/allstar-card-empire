@@ -1,8 +1,10 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { BOT_LEVELS, BOT_LEVEL_NAMES, PRESET_NAMES, detectPreset } from '@ace/call-bridge';
+import { TWENTY_NINE_PRESET_NAMES, detectTwentyNinePreset } from '@ace/twenty-nine';
 import { SPADES_RULES_LINES, SpadesTable, type SpadesController } from '../games/spades';
 import {
   TWENTY_NINE_RULES_LINES,
+  TwentyNineRulesForm,
   TwentyNineTable,
   type TwentyNineController,
 } from '../games/twenty-nine';
@@ -416,8 +418,16 @@ function LobbyRules({ room, send }: Pick<RoomProps, 'room' | 'send'>) {
   if (room.kind === 'twenty-nine') {
     return (
       <section className="setup-panel" aria-labelledby="lobby-rules-title">
-        <h2 id="lobby-rules-title">29 rules: Bangladeshi</h2>
-        <ul className="rules-list rules-list-dark">
+        <h2 id="lobby-rules-title">
+          29 rules: {TWENTY_NINE_PRESET_NAMES[detectTwentyNinePreset(room.config)]}
+        </h2>
+        {room.isHost ? (
+          <TwentyNineRulesForm
+            config={room.config}
+            onChange={(config) => send({ type: 'setConfig', config })}
+          />
+        ) : null}
+        <ul className={`rules-list rules-list-dark${room.isHost ? ' lobby-rules-summary' : ''}`}>
           {TWENTY_NINE_RULES_LINES(room.config).map((line) => (
             <li key={line}>{line}</li>
           ))}

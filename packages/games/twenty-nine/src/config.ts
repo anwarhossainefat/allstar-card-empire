@@ -78,6 +78,33 @@ export const INTERNATIONAL_CONFIG: TwentyNineConfig = {
 
 export const DEFAULT_TWENTY_NINE_CONFIG = BANGLADESHI_CONFIG;
 
+export type TwentyNinePreset = 'bangladeshi' | 'international' | 'custom';
+
+export const TWENTY_NINE_PRESETS: Readonly<
+  Record<Exclude<TwentyNinePreset, 'custom'>, TwentyNineConfig>
+> = {
+  bangladeshi: BANGLADESHI_CONFIG,
+  international: INTERNATIONAL_CONFIG,
+};
+
+export const TWENTY_NINE_PRESET_NAMES: Readonly<Record<TwentyNinePreset, string>> = {
+  bangladeshi: 'Bangladeshi',
+  international: 'International',
+  custom: 'Custom',
+};
+
+/** Which preset these settings match exactly, or 'custom'. */
+export function detectTwentyNinePreset(config: TwentyNineConfig): TwentyNinePreset {
+  for (const id of ['bangladeshi', 'international'] as const) {
+    const preset = TWENTY_NINE_PRESETS[id];
+    const same = (Object.keys(preset) as (keyof TwentyNineConfig)[]).every(
+      (key) => preset[key] === config[key],
+    );
+    if (same) return id;
+  }
+  return 'custom';
+}
+
 /** Card order within a suit, highest first. */
 export const RANK_ORDER = ['J', '9', 'A', 'T', 'K', 'Q', '8', '7'] as const;
 const POINTS: Readonly<Record<string, number>> = { J: 3, '9': 2, A: 1, T: 1 };

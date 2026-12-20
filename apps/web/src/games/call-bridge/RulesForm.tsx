@@ -7,7 +7,7 @@ import {
   type CallBridgeConfig,
   type PresetId,
 } from '@ace/call-bridge';
-import { Field, Segmented } from '../../ui/Form';
+import { Field, Segmented, Toggle } from '../../ui/Form';
 
 const PRESET_BLURB: Record<Exclude<PresetId, 'custom'>, string> = {
   international: 'Call Break rules used by most apps: +0.1 per extra trick, strict play.',
@@ -151,25 +151,5 @@ export function RulesForm({ config, onChange }: RulesFormProps) {
         onChange={(redealLowCalls) => update({ redealLowCalls })}
       />
     </>
-  );
-}
-
-interface ToggleProps {
-  label: string;
-  hint?: string;
-  checked: boolean;
-  onChange: (checked: boolean) => void;
-}
-
-function Toggle({ label, hint, checked, onChange }: ToggleProps) {
-  return (
-    <label className="toggle">
-      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
-      <span className="toggle-track" aria-hidden="true" />
-      <span className="toggle-text">
-        <span className="toggle-label">{label}</span>
-        {hint ? <span className="toggle-hint">{hint}</span> : null}
-      </span>
-    </label>
   );
 }

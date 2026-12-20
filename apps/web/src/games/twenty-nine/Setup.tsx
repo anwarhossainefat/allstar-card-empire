@@ -1,5 +1,12 @@
 import { useState } from 'react';
-import { DEFAULT_TWENTY_NINE_CONFIG, type BotLevel, type TwentyNineConfig } from '@ace/twenty-nine';
+import {
+  DEFAULT_TWENTY_NINE_CONFIG,
+  TWENTY_NINE_PRESET_NAMES,
+  detectTwentyNinePreset,
+  parseTwentyNineConfig,
+  type BotLevel,
+  type TwentyNineConfig,
+} from '@ace/twenty-nine';
 import { BOT_LEVELS, BOT_LEVEL_NAMES } from '@ace/call-bridge';
 import { cleanNickname } from '@ace/protocol';
 import { TopBar } from '../../ui/TopBar';
@@ -14,10 +21,19 @@ import {
 import { AvatarPicker } from '../../ui/AvatarPicker';
 import { Field, Segmented } from '../../ui/Form';
 import { enterGameMode } from '../../ui/gameMode';
+import { TwentyNineRulesForm } from './RulesForm';
 import { TWENTY_NINE_RULES_LINES } from './rulesText';
 import '../shared/setup.css';
 
 const LEVEL_KEY = 'ace.29.botLevel';
+const SETTINGS_KEY = 'ace.29.settings';
+
+/** Last used settings, or the Bangladeshi rules for first-time players. */
+function loadSettings(): TwentyNineConfig {
+  return (
+    parseTwentyNineConfig(storage.get<unknown>(SETTINGS_KEY, null)) ?? DEFAULT_TWENTY_NINE_CONFIG
+  );
+}
 
 function loadLevel(): BotLevel {
   const saved = storage.get<string>(LEVEL_KEY, 'normal');
@@ -29,7 +45,7 @@ export function TwentyNineSetup({
 }: {
   onStart: (config: TwentyNineConfig, playerName: string, botLevel: BotLevel) => void;
 }) {
-  const config = DEFAULT_TWENTY_NINE_CONFIG;
+  const [config, setConfig] = useState<TwentyNineConfig>(loadSettings);
   const [name, setName] = useState(getSavedName);
   const [avatar, setAvatar] = useState(getSavedAvatar);
   const [level, setLevel] = useState<BotLevel>(loadLevel);
@@ -38,6 +54,7 @@ export function TwentyNineSetup({
 
   const remember = () => {
     storage.set(LEVEL_KEY, level);
+    storage.set(SETTINGS_KEY, config);
     saveName(name);
   };
 
@@ -83,15 +100,19 @@ export function TwentyNineSetup({
         <div className="setup-grid">
           <section className="setup-panel" aria-labelledby="rules-title">
             <h2 id="rules-title">Rules</h2>
-            <ul className="rules-list rules-list-dark">
+            <TwentyNineRulesForm config={config} onChange={setConfig} />
+          </section>
+
+          <aside className="setup-summary" aria-labelledby="summary-title">
+            <h2 id="summary-title">How this game plays</h2>
+            <p className="summary-preset">
+              {TWENTY_NINE_PRESET_NAMES[detectTwentyNinePreset(config)]} rules
+            </p>
+            <ul className="rules-list">
               {TWENTY_NINE_RULES_LINES(config).map((line) => (
                 <li key={line}>{line}</li>
               ))}
             </ul>
-          </section>
-
-          <aside className="setup-summary" aria-labelledby="summary-title">
-            <h2 id="summary-title">Your table</h2>
             <div className="level-field">
               <Field label="Computer players">
                 <Segmented

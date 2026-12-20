@@ -1006,10 +1006,11 @@ export function getPlayerView(state: TwentyNineState, seat: number): TwentyNineV
   const w = state.window;
   const tricksWon: [number, number] = [0, 0];
   const points: [number, number] = [0, 0];
-  for (const t of state.tricks) {
+  state.tricks.forEach((t, i) => {
     tricksWon[teamOf(t.winner)] += 1;
     points[teamOf(t.winner)] += t.plays.reduce((s, p) => s + cardPoints(p.card), 0);
-  }
+    if (state.config.lastTrickPoint && i === CARDS_EACH - 1) points[teamOf(t.winner)] += 1;
+  });
   const target =
     state.bid === null
       ? null

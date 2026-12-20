@@ -9,6 +9,8 @@ export interface Deal {
   key: string;
   /** Seat that receives the first card (the player after the dealer). */
   first: number;
+  /** 1: the next seat gets the next card (counter-clockwise); players − 1: clockwise. */
+  step: number;
   players: number;
   cards: number;
   flipAt: number;
@@ -19,7 +21,8 @@ const REDUCED_MOTION = '(prefers-reduced-motion: reduce)';
 
 /** Time (ms from the start of the deal) at which `seat` receives its k-th card. */
 export function arrivalTime(deal: Deal, seat: number, k: number): number {
-  const turn = (seat - deal.first + deal.players) % deal.players;
+  const n = deal.players;
+  const turn = ((((seat - deal.first) * (deal.step === 1 ? 1 : -1)) % n) + n) % n;
   return (k * deal.players + turn) * DEAL_TIMING.perCard + DEAL_TIMING.flight;
 }
 
@@ -35,6 +38,8 @@ export interface DealInfo {
   handCounts: readonly number[];
   /** Cards dealt now, when only part of a hand is dealt (29 deals four, then four more). */
   cardsNow?: number;
+  /** Cards go round clockwise (the seat on your left gets the next card). */
+  clockwise?: boolean;
 }
 
 /**
@@ -56,7 +61,9 @@ export function useDeal(info: DealInfo) {
     if (fresh && !reduced) {
       const { players } = info;
       const cards = info.cardsNow ?? info.handCounts.reduce((a, b) => a + b, 0);
-      setDeal({ key, first: (info.dealer + 1) % players, players, cards, ...dealTimeline(cards) });
+      const step = info.clockwise ? players - 1 : 1;
+      const first = (info.dealer + step) % players;
+      setDeal({ key, first, step, players, cards, ...dealTimeline(cards) });
       setAnimatedKey(key);
     } else {
       setDeal(null);
@@ -98,7 +105,7 @@ export function DealAnimation({
 }) {
   const n = deal.players;
   const flights = Array.from({ length: deal.cards }, (_, i) => {
-    const seat = (deal.first + i) % n;
+    const seat = (deal.first + i * deal.step) % n;
     const position = (seat - bottom + n) % n;
     const angle = seatAngle(position, n);
     const k = Math.floor(i / n);

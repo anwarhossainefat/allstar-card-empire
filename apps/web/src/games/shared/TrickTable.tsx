@@ -62,6 +62,8 @@ export interface TrickTableModel {
   /** "Round 3 of 5", "Round 3". */
   roundLabel: string;
   dealer: number;
+  /** Play and dealing go clockwise (default: counter-clockwise). */
+  clockwise?: boolean;
   stage: TableStage;
   turn: number | null;
   hand: readonly CardId[];
@@ -165,6 +167,7 @@ export function TrickTable(props: TrickTableProps) {
     dealer: model.dealer,
     handCounts: model.handCounts,
     cardsNow: model.partialDeal ? model.partialDeal.perPlayer * n : undefined,
+    clockwise: model.clockwise,
   });
   const dealing = deal !== null;
 
