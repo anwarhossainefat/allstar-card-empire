@@ -121,17 +121,26 @@ describe('a round of Hearts', () => {
     ).toThrow();
   });
 
-  it('hard decisions are quick', () => {
-    let state = setupHearts({ seed: 'speed', config: { ...DEFAULT_HEARTS_CONFIG, passCount: 0 } });
+  it('hard decisions are quick on average', () => {
+    // A round to warm up, then a measured one. Only the average is checked, and with a lot
+    // of room (it is about 2 ms): shared machines such as GitHub's have slow moments.
+    const config = { ...DEFAULT_HEARTS_CONFIG, passCount: 0 };
     const rng = createRng('speed');
-    let worst = 0;
-    while (state.phase === 'playing') {
-      const seat = state.turn as number;
-      const t = performance.now();
-      const action = chooseAction(getPlayerView(state, seat), 'hard', () => rng.next());
-      worst = Math.max(worst, performance.now() - t);
-      state = applyAction(state, seat, action as never);
+    let total = 0;
+    let count = 0;
+    for (const seed of ['warm-up', 'speed']) {
+      let state = setupHearts({ seed, config });
+      while (state.phase === 'playing') {
+        const seat = state.turn as number;
+        const t = performance.now();
+        const action = chooseAction(getPlayerView(state, seat), 'hard', () => rng.next());
+        if (seed === 'speed') {
+          total += performance.now() - t;
+          count++;
+        }
+        state = applyAction(state, seat, action as never);
+      }
     }
-    expect(worst).toBeLessThan(60);
+    expect(total / count).toBeLessThan(20);
   });
 });

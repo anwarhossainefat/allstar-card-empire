@@ -365,7 +365,7 @@ function rollout(view: HeartsView, hands: CardId[][], firstCard: CardId): number
 }
 
 /** Hard's search size. The work budget keeps one decision around a millisecond (server CPU limits). */
-export const HARD = { lookahead: 7, maxSamples: 16, minSamples: 4, workBudget: 3200 };
+export const HARD = { lookahead: 7, maxSamples: 12, minSamples: 4, workBudget: 2400 };
 
 function chooseHardPlay(view: HeartsView, random: () => number): CardId {
   if (view.legal.length === 1) return view.legal[0] as CardId;

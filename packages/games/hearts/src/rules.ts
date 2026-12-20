@@ -1,7 +1,7 @@
 /**
  * Pure Hearts rule helpers: legal plays, trick winners and points.
  */
-import { RANKS, parseCard, type Card, type CardId, type Seat } from '@ace/engine-core';
+import { RANKS, type Card, type CardId, type Seat } from '@ace/engine-core';
 import { QUEEN_OF_SPADES, QUEEN_POINTS } from './config';
 
 export interface PlayedCard {
@@ -9,9 +9,14 @@ export interface PlayedCard {
   card: CardId;
 }
 
+const RANK_INDEX: Readonly<Record<string, number>> = Object.fromEntries(
+  RANKS.map((rank, i) => [rank, i]),
+);
+
+/** 0 for a 2 up to 12 for an ace. Called a lot by the computer players, so kept cheap. */
 export function rankValue(card: Card | CardId): number {
-  const c = typeof card === 'string' ? parseCard(card) : card;
-  return RANKS.indexOf(c.rank);
+  const rank = typeof card === 'string' ? card.charAt(0) : card.rank;
+  return RANK_INDEX[rank] ?? -1;
 }
 
 export const suitOf = (card: CardId): Card['suit'] => card.charAt(1) as Card['suit'];

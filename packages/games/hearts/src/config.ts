@@ -51,12 +51,21 @@ export function removedCards(players: number): CardId[] {
   return REMOVAL_ORDER.slice(0, 52 % players);
 }
 
-/** The cards in play for this table size. */
-export function deckFor(players: number): CardId[] {
-  const removed = new Set(removedCards(players));
-  return standardDeck()
-    .map(cardId)
-    .filter((id) => !removed.has(id));
+const decks = new Map<number, readonly CardId[]>();
+
+/** The cards in play for this table size (built once per size; don't change it). */
+export function deckFor(players: number): readonly CardId[] {
+  let deck = decks.get(players);
+  if (!deck) {
+    const removed = new Set(removedCards(players));
+    deck = Object.freeze(
+      standardDeck()
+        .map(cardId)
+        .filter((id) => !removed.has(id)),
+    );
+    decks.set(players, deck);
+  }
+  return deck;
 }
 
 export function cardsEach(players: number): number {
