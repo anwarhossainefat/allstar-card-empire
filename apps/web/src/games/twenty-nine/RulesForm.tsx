@@ -2,10 +2,12 @@ import {
   TWENTY_NINE_PRESETS,
   TWENTY_NINE_PRESET_NAMES,
   detectTwentyNinePreset,
+  parseTwentyNineConfig,
   type TwentyNineConfig,
   type TwentyNinePreset,
 } from '@ace/twenty-nine';
 import { Field, Segmented, Toggle } from '../../ui/Form';
+import { PresetPicker } from '../../ui/PresetPicker';
 
 const PRESET_BLURB: Record<Exclude<TwentyNinePreset, 'custom'>, string> = {
   bangladeshi:
@@ -13,6 +15,12 @@ const PRESET_BLURB: Record<Exclude<TwentyNinePreset, 'custom'>, string> = {
   international:
     'Open bidding from 15, clockwise. Must ask for trump, pair after a won trick, points shown.',
 };
+
+/** Saved custom rules, if they are still valid and still custom. */
+function restoreCustom(saved: unknown): TwentyNineConfig | null {
+  const config = parseTwentyNineConfig(saved);
+  return config && detectTwentyNinePreset(config) === 'custom' ? config : null;
+}
 
 /** Every 29 setting, with presets. Used on the setup screen and in online lobbies. */
 export function TwentyNineRulesForm({
@@ -22,39 +30,23 @@ export function TwentyNineRulesForm({
   config: TwentyNineConfig;
   onChange: (config: TwentyNineConfig) => void;
 }) {
-  const preset = detectTwentyNinePreset(config);
   const update = (patch: Partial<TwentyNineConfig>) => onChange({ ...config, ...patch });
 
   return (
     <>
-      <div className="preset-list" role="radiogroup" aria-label="Rule preset">
-        {(['bangladeshi', 'international'] as const).map((id) => (
-          <button
-            key={id}
-            type="button"
-            role="radio"
-            aria-checked={preset === id}
-            className="preset"
-            onClick={() => onChange(TWENTY_NINE_PRESETS[id])}
-          >
-            <span className="preset-name">{TWENTY_NINE_PRESET_NAMES[id]}</span>
-            <span className="preset-blurb">{PRESET_BLURB[id]}</span>
-          </button>
-        ))}
-        <div
-          className="preset preset-custom"
-          role="radio"
-          aria-checked={preset === 'custom'}
-          aria-disabled="true"
-        >
-          <span className="preset-name">Custom</span>
-          <span className="preset-blurb">
-            {preset === 'custom'
-              ? 'You have changed the rules below.'
-              : 'Change any rule below to make your own.'}
-          </span>
-        </div>
-      </div>
+      <PresetPicker
+        presets={(['bangladeshi', 'international'] as const).map((id) => ({
+          id,
+          name: TWENTY_NINE_PRESET_NAMES[id],
+          blurb: PRESET_BLURB[id],
+          config: TWENTY_NINE_PRESETS[id],
+        }))}
+        config={config}
+        detected={detectTwentyNinePreset(config)}
+        onChange={onChange}
+        storageKey="ace.29.customSettings"
+        restore={restoreCustom}
+      />
 
       <h3>Bidding</h3>
       <Field label="Play goes">

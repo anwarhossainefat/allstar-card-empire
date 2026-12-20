@@ -85,10 +85,6 @@
   background: radial-gradient(circle, var(--felt) 0 45%, transparent 50%);
 }
 
-.preset-custom {
-  cursor: default;
-}
-
 .preset-name {
   font-family: var(--font-display);
   font-weight: 600;

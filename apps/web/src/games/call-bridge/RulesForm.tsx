@@ -4,10 +4,12 @@ import {
   PRESET_NAMES,
   detectPreset,
   makeConfig,
+  validateConfig,
   type CallBridgeConfig,
   type PresetId,
 } from '@ace/call-bridge';
 import { Field, Segmented, Toggle } from '../../ui/Form';
+import { PresetPicker } from '../../ui/PresetPicker';
 
 const PRESET_BLURB: Record<Exclude<PresetId, 'custom'>, string> = {
   international: 'Call Break rules used by most apps: +0.1 per extra trick, strict play.',
@@ -25,43 +27,45 @@ interface RulesFormProps {
   onChange: (config: CallBridgeConfig) => void;
 }
 
+/**
+ * Saved custom rules for this table: the players and rounds stay as they are now.
+ * Null if they are no longer valid, or now match a preset.
+ */
+function restoreCustom(saved: unknown, current: CallBridgeConfig): CallBridgeConfig | null {
+  if (typeof saved !== 'object' || saved === null) return null;
+  const config = {
+    ...current,
+    ...(saved as Partial<CallBridgeConfig>),
+    players: current.players,
+    rounds: current.rounds,
+  };
+  try {
+    validateConfig(config);
+  } catch {
+    return null;
+  }
+  return detectPreset(config) === 'custom' ? config : null;
+}
+
 /** Every Call Bridge setting, with presets. Used on the setup screen and in online lobbies. */
 export function RulesForm({ config, onChange }: RulesFormProps) {
-  const preset = detectPreset(config);
   const update = (patch: Partial<CallBridgeConfig>) => onChange({ ...config, ...patch });
-  const choosePreset = (id: Exclude<PresetId, 'custom'>) =>
-    onChange(makeConfig(id, config.players, config.rounds));
 
   return (
     <>
-      <div className="preset-list" role="radiogroup" aria-label="Rule preset">
-        {(['bangladesh', 'international'] as const).map((id) => (
-          <button
-            key={id}
-            type="button"
-            role="radio"
-            aria-checked={preset === id}
-            className="preset"
-            onClick={() => choosePreset(id)}
-          >
-            <span className="preset-name">{PRESET_NAMES[id]}</span>
-            <span className="preset-blurb">{PRESET_BLURB[id]}</span>
-          </button>
-        ))}
-        <div
-          className="preset preset-custom"
-          role="radio"
-          aria-checked={preset === 'custom'}
-          aria-disabled="true"
-        >
-          <span className="preset-name">Custom</span>
-          <span className="preset-blurb">
-            {preset === 'custom'
-              ? 'You have changed the rules below.'
-              : 'Change any rule below to make your own.'}
-          </span>
-        </div>
-      </div>
+      <PresetPicker
+        presets={(['bangladesh', 'international'] as const).map((id) => ({
+          id,
+          name: PRESET_NAMES[id],
+          blurb: PRESET_BLURB[id],
+          config: makeConfig(id, config.players, config.rounds),
+        }))}
+        config={config}
+        detected={detectPreset(config)}
+        onChange={onChange}
+        storageKey="ace.callBridge.customSettings"
+        restore={(saved) => restoreCustom(saved, config)}
+      />
 
       <h3>Table</h3>
       <Field label="Players">
