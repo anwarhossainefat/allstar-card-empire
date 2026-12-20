@@ -463,6 +463,19 @@
   gap: 8px;
 }
 
+/*
+ * Something shown for a moment near your hand (29: your seventh card): in the empty
+ * lower-left part of the table, clear of your seat and anything in the middle.
+ */
+.hand-overlay {
+  position: absolute;
+  left: 24%;
+  bottom: 14px;
+  z-index: 9;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
 /* ---------- Last trick ---------- */
 
 .btn-quiet-on {

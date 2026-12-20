@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from 'react';
-import { SUIT_SYMBOL, parseCard, type CardId, type Suit } from '@ace/engine-core';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { SUIT_SYMBOL, parseCard, type CardId, type Rank, type Suit } from '@ace/engine-core';
 import {
   teamOf,
   type BidEntry,
@@ -64,6 +64,8 @@ const num = (n: number) => n.toString().replace('-', '−');
 const signed = (n: number) => (n > 0 ? `+${n}` : num(n));
 const teamSeats = (team: number) => [team, team + 2];
 const LEVEL_NAMES = ['', 'Double', 'Redouble', 'Full set'] as const;
+/** 29's card order, lowest first: 7 8 Q K 10 A 9 J. */
+const RANK_ORDER_29: readonly Rank[] = ['7', '8', 'Q', 'K', 'T', 'A', '9', 'J'];
 
 function teamName(team: number, me: number | null): string {
   if (me === null) return `Team ${team + 1}`;
@@ -124,6 +126,18 @@ export function TwentyNineTable({
   const [seenReveal, setSeenReveal] = useState<string>(revealKey);
   const revealing = revealKey !== '' && seenReveal !== revealKey;
 
+  // Your seventh card is trump: show it to you for a moment above your hand.
+  const seventhKey = view.seventh && view.trumpCard && view.part === 2 ? `${view.round}` : '';
+  const [seenSeventh, setSeenSeventh] = useState<string>('');
+  const showSeventh = seventhKey !== '' && seenSeventh !== seventhKey;
+
+  // A soft chime, for you alone, when you can claim a marriage.
+  const couldMarry = useRef(false);
+  useEffect(() => {
+    if (view.canMarriage && !couldMarry.current) sound.marriage();
+    couldMarry.current = view.canMarriage;
+  }, [view.canMarriage]);
+
   const needToDecide =
     me !== null &&
     view.phase === 'deciding' &&
@@ -173,6 +187,10 @@ export function TwentyNineTable({
     ) : (
       <CenterPanel view={view} names={names} me={me} send={send} />
     ),
+    rankOrder: RANK_ORDER_29,
+    handOverlay: showSeventh ? (
+      <SeventhCard card={view.trumpCard as CardId} onDone={() => setSeenSeventh(seventhKey)} />
+    ) : null,
     handActions:
       me !== null && view.phase === 'playing' ? (
         <>
@@ -288,7 +306,7 @@ function statusText(view: TwentyNineView, names: string[], me: number | null): s
       if (b.turn !== me) return `${name(b.turn)} is bidding.`;
       if (b.high === null) return `Your bid: ${view.config.minBid} or more, or pass.`;
       return view.bidOptions.ditto
-        ? `${name(b.leader)} bid ${b.high}. Ditto, raise or pass.`
+        ? `${name(b.leader)} bid ${b.high}. Stay at ${b.high}, raise or pass.`
         : `${name(b.leader)} bid ${b.high}. Raise or pass.`;
     }
     case 'trump':
@@ -369,9 +387,20 @@ function CenterPanel({
         <p>
           {b.high === null
             ? `Open the bidding with ${view.config.minBid} or more, or pass.`
-            : `${name(b.leader)} ${b.leader === me ? 'hold' : 'holds'} ${b.high}.${opts.ditto ? ' You may say ditto to keep it at the same number.' : ''}`}
+            : `${name(b.leader)} ${b.leader === me ? 'hold' : 'holds'} ${b.high}.${opts.ditto ? ` You may stay at ${b.high} (ditto) or go higher.` : ''}`}
         </p>
         <div className="call-grid tn-bid-grid">
+          {/* Holding the same number (ditto) is simply the first choice. */}
+          {opts.ditto && b.high !== null ? (
+            <button
+              type="button"
+              className="call-btn tn-ditto"
+              onClick={() => send({ type: 'ditto' })}
+              aria-label={`Stay at ${b.high} (ditto)`}
+            >
+              {b.high}
+            </button>
+          ) : null}
           {opts.bids.map((value) => (
             <button
               key={value}
@@ -383,17 +412,8 @@ function CenterPanel({
             </button>
           ))}
         </div>
-        <div className="tn-row">
-          {opts.ditto ? (
-            <button
-              type="button"
-              className="call-btn tn-wide tn-ditto"
-              onClick={() => send({ type: 'ditto' })}
-            >
-              Ditto {b.high}
-            </button>
-          ) : null}
-          {opts.pass ? (
+        {opts.pass ? (
+          <div className="tn-row">
             <button
               type="button"
               className="call-btn tn-wide"
@@ -401,8 +421,8 @@ function CenterPanel({
             >
               Pass
             </button>
-          ) : null}
-        </div>
+          </div>
+        ) : null}
       </div>
     );
   }
@@ -534,13 +554,13 @@ const QUESTIONS: Record<
 function TrumpReveal({ view, onDone }: { view: TwentyNineView; onDone: () => void }) {
   const trump = view.trump as Suit;
   const card = view.shownCard ?? (`5${trump}` as CardId);
+  useEffect(() => {
+    sound.trumpShown();
+  }, []);
   return (
     <div
       className="tn-reveal"
       role="status"
-      onAnimationStart={(e) => {
-        if (e.animationName === 'tn-flip') sound.flip();
-      }}
       onAnimationEnd={(e) => {
         if (e.animationName === 'tn-reveal-out') onDone();
       }}
@@ -567,6 +587,22 @@ function SuitLabel({ suit }: { suit: Suit }) {
     <span className={`tn-suit-label tn-suit-label-${suit}`}>
       <span aria-hidden="true">{SUIT_SYMBOL[suit]}</span> {SUIT_NAMES[suit]}
     </span>
+  );
+}
+
+/** Your seventh card (the trump) shown for a moment, then it goes to the hidden marker. */
+function SeventhCard({ card, onDone }: { card: CardId; onDone: () => void }) {
+  return (
+    <div
+      className="tn-seventh-show"
+      role="status"
+      onAnimationEnd={(e) => {
+        if (e.animationName === 'tn-seventh-show') onDone();
+      }}
+    >
+      <PlayingCard card={parseCard(card)} />
+      <p>Your seventh card is trump</p>
+    </div>
   );
 }
 

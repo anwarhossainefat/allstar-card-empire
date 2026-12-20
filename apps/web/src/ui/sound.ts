@@ -196,6 +196,23 @@ export const sound = {
     [784, 988, 1175, 1568].forEach((f, i) => tone(ac, t + 0.15 + i * 0.07, f, 0.35, 0.045, 'sine'));
     burst(ac, t + 0.6, 0.2, 5200, 0.05, 1.5);
   },
+  /** Trump is shown (29): a card snap and a bright two-note ring. */
+  trumpShown() {
+    const ac = audio();
+    if (!ac) return;
+    const t = ac.currentTime;
+    burst(ac, t, 0.09, 2600, 0.3, 0.9);
+    tone(ac, t + 0.06, 196, 0.3, 0.12, 'triangle');
+    tone(ac, t + 0.12, 1047, 0.45, 0.06, 'sine');
+    tone(ac, t + 0.24, 1568, 0.6, 0.05, 'sine');
+  },
+  /** You hold a marriage you can claim (29): a soft, warm chime. */
+  marriage() {
+    const ac = audio();
+    if (!ac) return;
+    const t = ac.currentTime;
+    [659, 831, 988].forEach((f, i) => tone(ac, t + i * 0.09, f, 0.5, 0.05, 'sine'));
+  },
   gameWon() {
     const ac = audio();
     if (!ac) return;

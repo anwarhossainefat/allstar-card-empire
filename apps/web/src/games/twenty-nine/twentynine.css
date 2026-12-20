@@ -221,6 +221,68 @@
   background: #f6e3b4;
   color: var(--felt-deep);
   font-weight: 700;
+  animation: marriage-glow 1.4s ease-in-out infinite;
+}
+
+/* The marriage button glows until you claim it. */
+@keyframes marriage-glow {
+  0%,
+  100% {
+    box-shadow:
+      0 4px 14px rgb(0 0 0 / 0.45),
+      0 0 0 0 rgb(240 201 122 / 0.9);
+  }
+  50% {
+    box-shadow:
+      0 4px 14px rgb(0 0 0 / 0.45),
+      0 0 0 6px rgb(240 201 122 / 0),
+      0 0 22px 6px rgb(240 201 122 / 0.85);
+  }
+}
+
+/* ---------- Your seventh card, shown for a moment ---------- */
+
+.tn-seventh-show {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-bottom: 4px;
+  animation: tn-seventh-show 2.8s ease both;
+}
+
+.tn-seventh-show .playing-card {
+  width: 74px;
+  height: auto;
+  border-radius: 6%;
+  box-shadow: 0 0 18px 5px rgb(240 201 122 / 0.7);
+}
+
+.tn-seventh-show p {
+  margin: 6px 0 0;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: rgb(20 4 9 / 0.8);
+  color: #fbe3a0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* In, hold, then up and away towards the hidden trump marker at the top. */
+@keyframes tn-seventh-show {
+  0% {
+    opacity: 0;
+    transform: translateY(20px) scale(0.85);
+  }
+  12%,
+  75% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-160px) scale(0.4);
+  }
 }
 
 /* ---------- Trump shown: the card turns over in the middle ---------- */
@@ -373,6 +435,11 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .marriage-btn {
+    animation: none;
+    box-shadow: 0 0 0 3px var(--brass);
+  }
+
   .tn-reveal,
   .tn-reveal-back,
   .tn-reveal-face {
@@ -455,6 +522,14 @@
 
   .tn-reveal-card {
     width: 62px;
+  }
+
+  .tn-seventh-show .playing-card {
+    width: 52px;
+  }
+
+  .tn-seventh-show p {
+    font-size: 0.75rem;
   }
 
   .tn-reveal p {

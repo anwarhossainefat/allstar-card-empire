@@ -5,7 +5,7 @@
  * status text, score sheets) through `TrickTableModel`.
  */
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { cardId, parseCard, sortHand, type CardId } from '@ace/engine-core';
+import { cardId, parseCard, sortHand, type CardId, type Rank } from '@ace/engine-core';
 import { PlayingCard } from '../../cards/PlayingCard';
 import { Avatar, ComputerIcon } from '../../ui/Avatar';
 import { Modal } from '../../ui/Modal';
@@ -98,6 +98,10 @@ export interface TrickTableModel {
   partialDeal?: { perPlayer: number; yours: readonly CardId[] } | null;
   /** Buttons just above your hand (29: Ask for trump, Marriage). */
   handActions?: ReactNode;
+  /** Shown for a moment just above your hand (29: your seventh card, the trump). */
+  handOverlay?: ReactNode;
+  /** Rank order for sorting your hand, lowest first (29: 7 8 Q K 10 A 9 J). */
+  rankOrder?: readonly Rank[];
   /** A special sound for the card just played: a trump cut, the Q♠, hearts broken. */
   cue?: PlayCue | null;
   /** Seats that won the game: they get a crown. */
@@ -356,6 +360,10 @@ export function TrickTable(props: TrickTableProps) {
           {model.handActions && !dealing ? (
             <div className="hand-actions">{model.handActions}</div>
           ) : null}
+
+          {model.handOverlay && !dealing ? (
+            <div className="hand-overlay">{model.handOverlay}</div>
+          ) : null}
         </div>
 
         {me !== null ? (
@@ -559,7 +567,7 @@ function Hand({
   dealtWithAnimation: boolean;
   onPlay: (card: CardId) => void;
 }) {
-  const cards = sortHand(model.hand.map(parseCard));
+  const cards = sortHand(model.hand.map(parseCard), { rankOrder: model.rankOrder });
   const legal = new Set(model.legal);
   const yourTurn = model.stage === 'play' && model.turn === me && !holding;
   const picking = model.picking;
