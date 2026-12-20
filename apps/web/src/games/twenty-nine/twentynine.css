@@ -3,8 +3,14 @@
 /* ---------- Team strip: your team | bid and trump | opponents ---------- */
 
 .tn-strip {
-  grid-template-columns: 1fr auto 1fr;
+  /* Compact team boxes at the sides; the bid gets the room in the middle. */
+  grid-template-columns: auto 1fr auto;
   align-items: stretch;
+}
+
+.tn-strip .team-score {
+  grid-template-columns: auto auto;
+  column-gap: 14px;
 }
 
 .tn-team {
@@ -21,33 +27,178 @@
   grid-column: 2;
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 10px;
   padding: 4px 12px;
   border-radius: 8px;
   background: rgb(20 4 9 / 0.55);
-  font-size: 0.875rem;
+  font-size: 1.0625rem;
   white-space: nowrap;
 }
 
-.tn-marker {
-  display: inline-flex;
+.tn-contract .tn-suit-label-S > span {
+  color: #fbe3a0;
+}
+
+/* ---------- The trump card on the table ---------- */
+
+.tn-trump-spot {
+  display: flex;
+  flex-direction: column;
   align-items: center;
   gap: 6px;
 }
 
-.tn-marker .playing-card {
+.tn-trump-spot .playing-card {
+  width: var(--trick-w);
+  height: auto;
+  border-radius: 6%;
+  box-shadow: 0 3px 8px rgb(0 0 0 / 0.45);
+}
+
+.tn-trump-spot-shown .playing-card {
+  box-shadow:
+    0 3px 8px rgb(0 0 0 / 0.45),
+    0 0 0 2px #f0c97a,
+    0 0 14px 3px rgb(240 201 122 / 0.55);
+}
+
+.tn-trump-spot-label {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: rgb(20 4 9 / 0.7);
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.tn-trump-spot-label .tn-suit-label-S > span {
+  color: #fbe3a0;
+}
+
+.tn-trump-spot-label .tn-suit-label > span {
+  filter: brightness(1.5);
+}
+
+/* ---------- Counting at the end of the round ---------- */
+
+.tn-count {
+  position: absolute;
+  inset: 0;
+  z-index: 26;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.tn-count-dim {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    ellipse closest-side,
+    rgb(20 4 9 / 0.78),
+    rgb(20 4 9 / 0.45) 80%,
+    transparent 100%
+  );
+}
+
+.tn-count-panel {
+  position: relative;
+  width: min(92%, 720px);
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: rgb(250 245 234 / 0.97);
+  color: var(--ink);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.5);
+}
+
+.tn-count-title {
+  margin: 0 0 8px;
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  text-align: center;
+}
+
+.tn-count-row {
+  display: grid;
+  grid-template-columns: 7.5rem 1fr 4.5rem;
+  align-items: center;
+  gap: 10px;
+  min-height: 62px;
+  padding: 4px 0;
+  border-top: 1px solid rgb(0 0 0 / 0.08);
+}
+
+.tn-count-name {
+  display: flex;
+  flex-direction: column;
+  border-left: 4px solid var(--team-color);
+  padding-left: 8px;
+}
+
+.tn-count-name span {
+  color: var(--ink-soft);
+  font-size: 0.75rem;
+}
+
+.tn-count-cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+
+.tn-count-card {
   width: 26px;
+  animation: tn-count-in 180ms ease-out both;
+}
+
+/* A small gap before each new player's pile. */
+.tn-count-card-pile:not(:first-child) {
+  margin-left: 8px;
+}
+
+.tn-count-card .playing-card {
+  display: block;
+  width: 100%;
   height: auto;
   border-radius: 3px;
+  opacity: 0.55;
 }
 
-/* The bidder sees their own trump card, dimmed: it's still hidden from everyone else. */
+.tn-count-card-points .playing-card {
+  opacity: 1;
+  box-shadow: 0 0 0 1.5px var(--brass);
+}
+
+.tn-count-total {
+  font-family: var(--font-display);
+  font-size: 2rem;
+  text-align: right;
+}
+
+.tn-count-total small {
+  margin-left: 3px;
+  font-size: 0.875rem;
+  color: var(--ink-soft);
+}
+
+.tn-count-note {
+  margin: 6px 0 0;
+  font-size: 0.8125rem;
+  text-align: center;
+  color: var(--ink-soft);
+}
+
+@keyframes tn-count-in {
+  from {
+    opacity: 0;
+    transform: translateY(-10px) scale(1.3);
+  }
+}
+
+/* The bidder sees their own trump, dimmed: it's still hidden from everyone else. */
 .tn-peek {
   opacity: 0.75;
-}
-
-.tn-marker-label {
-  font-weight: 700;
 }
 
 /* ---------- Six tracker ---------- */
@@ -268,7 +419,7 @@
   white-space: nowrap;
 }
 
-/* In, hold, then up and away towards the hidden trump marker at the top. */
+/* In, hold, then up and away towards the trump card on the table. */
 @keyframes tn-seventh-show {
   0% {
     opacity: 0;
@@ -435,6 +586,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .tn-count-card {
+    animation: none;
+  }
+
   .marriage-btn {
     animation: none;
     box-shadow: 0 0 0 3px var(--brass);
@@ -458,10 +613,6 @@
     padding: 2px 8px;
     font-size: 0.75rem;
     gap: 6px;
-  }
-
-  .tn-marker .playing-card {
-    width: 18px;
   }
 
   .six-pips {
@@ -526,6 +677,49 @@
 
   .tn-seventh-show .playing-card {
     width: 52px;
+  }
+
+  .tn-contract {
+    font-size: 0.875rem;
+  }
+
+  .tn-strip .team-score-players {
+    display: none;
+  }
+
+  .tn-trump-spot-label {
+    font-size: 0.625rem;
+  }
+
+  .tn-count-panel {
+    padding: 6px 10px;
+  }
+
+  .tn-count-title {
+    margin-bottom: 4px;
+    font-size: 1rem;
+  }
+
+  .tn-count-row {
+    grid-template-columns: 5.5rem 1fr 3.5rem;
+    min-height: 44px;
+    gap: 6px;
+  }
+
+  .tn-count-name span {
+    display: none;
+  }
+
+  .tn-count-name strong {
+    font-size: 0.8125rem;
+  }
+
+  .tn-count-card {
+    width: 19px;
+  }
+
+  .tn-count-total {
+    font-size: 1.5rem;
   }
 
   .tn-seventh-show p {

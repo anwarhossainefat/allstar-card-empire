@@ -21,6 +21,7 @@ import {
   type TrickTableModel,
 } from '../shared/TrickTable';
 import { SixTracker } from './SixTracker';
+import { CountShow } from './CountShow';
 import { SUIT_NAMES } from './rulesText';
 import '../spades/spades.css';
 import './twentynine.css';
@@ -179,6 +180,8 @@ export function TwentyNineTable({
     cue: cutCue(view),
     winners: view.phase === 'gameOver' && view.winner !== null ? teamSeats(view.winner) : [],
     roundWinners: roundWinnerSeats(view),
+    roundEndShow: countShow(view, names, me),
+    tableCorner: <TrumpSpot view={view} />,
     seatClass: (seat) => `seat-team seat-team-${teamOf(seat)}`,
     seatStats: (seat, turnNow) => seatStats(view, seat, turnNow),
     seatFlag: (seat) => seatFlag(view, seat),
@@ -244,6 +247,62 @@ export function TwentyNineTable({
       leaveWarning={leaveWarning}
       banner={banner}
     />
+  );
+}
+
+/** The counting animation, when a round has just been played out (not cancelled, not single hand). */
+function countShow(
+  view: TwentyNineView,
+  names: string[],
+  me: number | null,
+): TrickTableModel['roundEndShow'] {
+  const last = view.results.at(-1);
+  const ended = view.phase === 'roundOver' || view.phase === 'gameOver';
+  if (!ended || !last || last.round !== view.round || last.cancelled || last.singleHand)
+    return null;
+  if (view.bidder === null || view.tricks.length === 0) return null;
+  return ({ onDone }) => <CountShow view={view} names={names} me={me} onDone={onDone} />;
+}
+
+/** The trump card on the table, full size: face down until it is shown. */
+function TrumpSpot({ view }: { view: TwentyNineView }) {
+  const chosen =
+    view.bidder !== null &&
+    view.singleHand === null &&
+    view.phase !== 'bidding' &&
+    view.phase !== 'trump' &&
+    !(view.phase === 'roundOver' && view.results.at(-1)?.cancelled?.kind === 'allPass');
+  if (!chosen) return null;
+  const trump = view.trump;
+  const shown = view.trumpShown && trump !== null;
+  // The bidder sees their own trump, dimmed (it is still hidden from everyone else).
+  const peek = !shown && view.seat === view.bidder && trump !== null;
+  const face: CardId | null = shown
+    ? (`5${trump}` as CardId)
+    : peek
+      ? (view.trumpCard ?? (`5${trump}` as CardId))
+      : null;
+  return (
+    <div className={`tn-trump-spot${shown ? ' tn-trump-spot-shown' : ''}`}>
+      {face ? (
+        <PlayingCard card={parseCard(face)} className={peek ? 'tn-peek' : undefined} />
+      ) : (
+        <PlayingCard faceDown />
+      )}
+      <span className="tn-trump-spot-label">
+        {shown && trump ? (
+          <>
+            Trump <SuitLabel suit={trump} />
+          </>
+        ) : peek && trump ? (
+          <>Your trump (hidden)</>
+        ) : view.seventh ? (
+          'Trump: seventh card'
+        ) : (
+          'Trump'
+        )}
+      </span>
+    </div>
   );
 }
 
@@ -618,13 +677,6 @@ function TeamStrip({
   me: number | null;
 }) {
   const order = me === null ? [0, 1] : [teamOf(me), 1 - teamOf(me)];
-  const trump = view.trump;
-  const markerDown =
-    view.bidder !== null &&
-    !view.trumpShown &&
-    view.phase !== 'bidding' &&
-    view.singleHand === null &&
-    (view.trump !== null || view.seventh || view.phase === 'playing' || view.phase === 'deciding');
   return (
     <div className="team-strip tn-strip" aria-label="Game points">
       {order.map((team, i) => (
@@ -666,29 +718,14 @@ function TeamStrip({
                 </>
               ) : null}
               {view.seventh && !view.trumpShown ? ' · Seventh card' : null}
+              {view.trumpShown && view.trump ? (
+                <>
+                  {' '}
+                  · Trump <SuitLabel suit={view.trump} />
+                </>
+              ) : null}
             </span>
           )}
-          {markerDown || view.trumpShown ? (
-            <span
-              className="tn-marker"
-              title={view.trumpShown && trump ? `Trump: ${SUIT_NAMES[trump]}` : 'Trump is hidden'}
-            >
-              {view.trumpShown && trump ? (
-                <PlayingCard card={parseCard(`5${trump}` as CardId)} />
-              ) : view.trumpCard ? (
-                <PlayingCard card={parseCard(view.trumpCard)} className="tn-peek" />
-              ) : (
-                <PlayingCard faceDown />
-              )}
-              <span className="tn-marker-label">
-                {view.trumpShown && trump
-                  ? SUIT_SYMBOL[trump]
-                  : view.seat === view.bidder && trump
-                    ? `${SUIT_SYMBOL[trump]} (hidden)`
-                    : 'Trump'}
-              </span>
-            </span>
-          ) : null}
         </div>
       ) : null}
     </div>

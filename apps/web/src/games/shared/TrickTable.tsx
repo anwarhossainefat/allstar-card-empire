@@ -98,6 +98,8 @@ export interface TrickTableModel {
   partialDeal?: { perPlayer: number; yours: readonly CardId[] } | null;
   /** Buttons just above your hand (29: Ask for trump, Marriage). */
   handActions?: ReactNode;
+  /** Something kept on the table in the upper-left (29: the trump card). */
+  tableCorner?: ReactNode;
   /** Shown for a moment just above your hand (29: your seventh card, the trump). */
   handOverlay?: ReactNode;
   /** Rank order for sorting your hand, lowest first (29: 7 8 Q K 10 A 9 J). */
@@ -360,6 +362,8 @@ export function TrickTable(props: TrickTableProps) {
           {model.handActions && !dealing ? (
             <div className="hand-actions">{model.handActions}</div>
           ) : null}
+
+          {model.tableCorner ? <div className="table-corner">{model.tableCorner}</div> : null}
 
           {model.handOverlay && !dealing ? (
             <div className="hand-overlay">{model.handOverlay}</div>

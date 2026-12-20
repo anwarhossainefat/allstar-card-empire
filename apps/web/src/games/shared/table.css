@@ -463,6 +463,15 @@
   gap: 8px;
 }
 
+/* Something kept on the table in the upper-left, inside the oval (29: the trump card). */
+.table-corner {
+  position: absolute;
+  left: 29%;
+  top: 7%;
+  z-index: 4;
+  transform: translateX(-50%);
+}
+
 /*
  * Something shown for a moment near your hand (29: your seventh card): in the empty
  * lower-left part of the table, clear of your seat and anything in the middle.
