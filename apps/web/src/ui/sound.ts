@@ -139,6 +139,55 @@ export const sound = {
     tone(ac, t, 660, 0.14, 0.07, 'triangle');
     tone(ac, t + 0.11, 990, 0.18, 0.06, 'triangle');
   },
+  /** Someone cuts with a trump (can't follow suit and plays a spade): a sharp swish and snap. */
+  cut() {
+    const ac = audio();
+    if (!ac) return;
+    const t = ac.currentTime;
+    burst(ac, t, 0.12, 4200, 0.16, 0.6);
+    burst(ac, t + 0.05, 0.09, 1300, 0.42, 1.1);
+    tone(ac, t + 0.05, 150, 0.16, 0.12, 'triangle');
+  },
+  /** The queen of spades lands (Hearts): a deep thud. */
+  queen() {
+    const ac = audio();
+    if (!ac) return;
+    const t = ac.currentTime;
+    burst(ac, t, 0.08, 1700, 0.3, 0.9);
+    tone(ac, t + 0.02, 98, 0.5, 0.16, 'sine');
+    tone(ac, t + 0.02, 147, 0.35, 0.07, 'triangle');
+  },
+  /** The first heart of the round (Hearts): a short falling chime. */
+  heartsBroken() {
+    const ac = audio();
+    if (!ac) return;
+    const t = ac.currentTime;
+    burst(ac, t, 0.07, 1900, 0.28, 0.9);
+    [1568, 1175, 784].forEach((f, i) => tone(ac, t + 0.03 + i * 0.07, f, 0.22, 0.05, 'triangle'));
+  },
+  /** One firework bursting: a pop and a crackle. */
+  firework() {
+    const ac = audio();
+    if (!ac) return;
+    const t = ac.currentTime;
+    burst(ac, t, 0.22, 380, 0.22, 0.5);
+    for (let i = 0; i < 7; i++) {
+      burst(ac, t + 0.12 + Math.random() * 0.45, 0.03, 3000 + Math.random() * 2500, 0.05, 2);
+    }
+  },
+  /** Shooting the moon (Hearts): a slow, shimmering rise. */
+  moon() {
+    const ac = audio();
+    if (!ac) return;
+    const t = ac.currentTime;
+    [392, 494, 587, 784, 988].forEach((f, i) => tone(ac, t + i * 0.16, f, 1.1, 0.05, 'sine'));
+    tone(ac, t + 0.8, 1568, 1.4, 0.025, 'sine');
+  },
+  /** Points flying to the other players. */
+  whoosh() {
+    const ac = audio();
+    if (ac) burst(ac, ac.currentTime, 0.35, 900, 0.12, 0.3);
+  },
   gameWon() {
     const ac = audio();
     if (!ac) return;

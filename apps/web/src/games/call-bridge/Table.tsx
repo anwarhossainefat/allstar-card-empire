@@ -10,12 +10,14 @@ import {
   type CallBridgeView,
 } from '@ace/call-bridge';
 import { Modal } from '../../ui/Modal';
+import { Crown } from '../../ui/Crown';
 import {
   TrickTable,
   youLabel,
   type SeatNote,
   type TableStage,
   type TrickTableModel,
+  spadeCutCue,
 } from '../shared/TrickTable';
 import { REDEAL_TEXT } from './rulesText';
 
@@ -99,6 +101,8 @@ export function CallBridgeTable({
     dealKey: `${view.round}-${view.redeals.length}`,
     freshDeal: view.phase === 'calling' && view.calls.every((c) => c === null),
     youWon: me !== null && winners(view).includes(me),
+    cue: spadeCutCue(view.trick, view.lastTrick),
+    winners: view.phase === 'gameOver' ? winners(view) : [],
     status: statusText(view, names, me),
     seatStats: (seat, turnNow) => {
       const call = view.calls[seat];
@@ -318,6 +322,7 @@ function RoundResults({
 
   return (
     <Modal title={title}>
+      {over ? <Crown className="result-crown" /> : null}
       <h2>{title}</h2>
       {over ? (
         <p>
@@ -340,7 +345,10 @@ function RoundResults({
             const points = last.points[seat] ?? 0;
             return (
               <tr key={seat} className={seat === me ? 'you' : undefined}>
-                <th scope="row">{seat === me ? youLabel(name) : name}</th>
+                <th scope="row">
+                  {seat === me ? youLabel(name) : name}
+                  {over && top.includes(seat) ? <Crown className="row-crown" /> : null}
+                </th>
                 <td>{last.calls[seat]}</td>
                 <td>{last.tricks[seat]}</td>
                 <td className={points < 0 ? 'neg' : 'pos'}>{signed(points)}</td>

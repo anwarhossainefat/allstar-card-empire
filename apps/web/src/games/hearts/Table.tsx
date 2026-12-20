@@ -2,13 +2,16 @@ import { useState, type ReactNode } from 'react';
 import type { CardId } from '@ace/engine-core';
 import { QUEEN_OF_SPADES, currentWinner, type HeartsView } from '@ace/hearts';
 import { Modal } from '../../ui/Modal';
+import { Crown } from '../../ui/Crown';
 import {
   TrickTable,
   youLabel,
   type SeatNote,
+  type PlayCue,
   type TableStage,
   type TrickTableModel,
 } from '../shared/TrickTable';
+import { MoonShow } from './MoonShow';
 import { cardText } from './rulesText';
 import './hearts.css';
 
@@ -112,6 +115,9 @@ export function HeartsTable({
       view.played.length === 0 &&
       (view.phase === 'passing' ? view.passed.every((p) => !p) : view.passDirection === 'none'),
     youWon: me !== null && view.winner === me,
+    cue: heartsCue(view),
+    winners: view.phase === 'gameOver' && view.winner !== null ? [view.winner] : [],
+    roundEndShow: moonShow(view, names, me),
     status: statusText(view, names, me),
     seatStats: (seat) => {
       const score = view.scores[seat] ?? 0;
@@ -192,6 +198,40 @@ export function HeartsTable({
       onLeave={onLeave}
       leaveWarning={leaveWarning}
       banner={banner}
+    />
+  );
+}
+
+/** The Q♠ landing, or the first heart of the round. */
+function heartsCue(view: HeartsView): PlayCue | null {
+  const latest = view.played.at(-1);
+  if (!latest) return null;
+  if (latest === QUEEN_OF_SPADES) return 'queen';
+  const isHeart = (c: CardId) => c.charAt(1) === 'H';
+  return isHeart(latest) && !view.played.slice(0, -1).some(isHeart) ? 'heartsBroken' : null;
+}
+
+/** The moon animation, when the round just ended with someone taking every point. */
+function moonShow(
+  view: HeartsView,
+  names: string[],
+  me: number | null,
+): TrickTableModel['roundEndShow'] {
+  const last = view.results.at(-1);
+  const ended = view.phase === 'roundOver' || view.phase === 'gameOver';
+  if (!ended || !last || last.round !== view.round || last.moon === null) return null;
+  const shooter = last.moon;
+  const caption = shooter === me ? 'You shot the moon!' : `${names[shooter]} shot the moon!`;
+  return ({ angleOf, onDone }) => (
+    <MoonShow
+      shooterAngle={angleOf(shooter)}
+      otherAngles={names
+        .map((_, s) => s)
+        .filter((s) => s !== shooter)
+        .map(angleOf)}
+      points={view.roundMax}
+      caption={caption}
+      onDone={onDone}
     />
   );
 }
@@ -364,6 +404,7 @@ function RoundResults({
 
   return (
     <Modal title={title}>
+      {over ? <Crown className="result-crown" /> : null}
       <h2>{title}</h2>
       {last.moon !== null ? (
         <p className="moon-note">
@@ -393,7 +434,10 @@ function RoundResults({
         <tbody>
           {order.map((s) => (
             <tr key={s} className={s === me ? 'you' : undefined}>
-              <th scope="row">{s === me ? youLabel(names[s] ?? 'You') : who(s)}</th>
+              <th scope="row">
+                {s === me ? youLabel(names[s] ?? 'You') : who(s)}
+                {over && view.winner === s ? <Crown className="row-crown" /> : null}
+              </th>
               <td>{pointsText(last.taken[s] ?? 0)}</td>
               <td>+{last.points[s]}</td>
               <td className={last.scores[s] === low ? 'hearts-low' : undefined}>

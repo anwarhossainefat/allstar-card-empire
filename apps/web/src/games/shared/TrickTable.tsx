@@ -9,6 +9,8 @@ import { cardId, parseCard, sortHand, type CardId } from '@ace/engine-core';
 import { PlayingCard } from '../../cards/PlayingCard';
 import { Avatar, ComputerIcon } from '../../ui/Avatar';
 import { Modal } from '../../ui/Modal';
+import { Crown } from '../../ui/Crown';
+import { Fireworks } from './Fireworks';
 import { TopBar } from '../../ui/TopBar';
 import { PORTRAIT_PHONE_QUERY, useMediaQuery } from '../../ui/gameMode';
 import { RotateNotice } from '../../ui/RotateNotice';
@@ -25,6 +27,29 @@ export type SeatNote = 'bot' | 'away' | null;
 
 /** Where the game is: players bidding/calling, passing cards, playing cards, or between rounds. */
 export type TableStage = 'bid' | 'pass' | 'play' | 'roundOver' | 'gameOver';
+
+export type PlayCue = 'cut' | 'queen' | 'heartsBroken';
+
+/** What a game's round-end animation gets from the table. */
+export interface RoundEndShow {
+  /** Where a seat sits on the table (an angle, as for `seatAngle`). */
+  angleOf: (seat: number) => number;
+  onDone: () => void;
+}
+
+/**
+ * The cue for the latest card in trick-taking games with spades as trumps: a cut is a
+ * spade played when another suit was led.
+ */
+export function spadeCutCue(
+  trick: readonly PlayedCard[],
+  lastTrick: { plays: readonly PlayedCard[] } | null,
+): PlayCue | null {
+  const plays = trick.length > 0 ? trick : (lastTrick?.plays ?? []);
+  const led = plays[0]?.card.charAt(1);
+  const latest = plays.at(-1)?.card.charAt(1);
+  return plays.length > 1 && latest === 'S' && led !== 'S' ? 'cut' : null;
+}
 
 /** Active stages: someone has to do something. */
 const acting = (stage: TableStage) => stage === 'bid' || stage === 'pass' || stage === 'play';
@@ -65,6 +90,12 @@ export interface TrickTableModel {
   picking?: { selected: readonly CardId[]; toggle: (card: CardId) => void };
   /** Cards to mark in your hand (e.g. the ones you were just passed). */
   marked?: readonly CardId[];
+  /** A special sound for the card just played: a trump cut, the Q♠, hearts broken. */
+  cue?: PlayCue | null;
+  /** Seats that won the game: they get a crown. */
+  winners?: readonly number[];
+  /** Shown when a round ends, before the results (Hearts: shooting the moon). */
+  roundEndShow?: ((show: RoundEndShow) => ReactNode) | null;
   /** Shown above the table (e.g. team scores). */
   scoreStrip?: ReactNode;
   /** The Scores dialog body. */
@@ -128,11 +159,35 @@ export function TrickTable(props: TrickTableProps) {
   useTableSounds(model, me, holding, dealing);
   const sweep = useTrickSweep(model, holding, me ?? 0);
 
-  const roundFinished = (model.stage === 'roundOver' || model.stage === 'gameOver') && !holding;
+  const roundEnded = (model.stage === 'roundOver' || model.stage === 'gameOver') && !holding;
+  const bottom = me ?? 0;
+  const angleOf = (seat: number) => seatAngle((seat - bottom + n) % n, n);
+
+  // When a round ends while you watch: first the game's own show (the moon in Hearts),
+  // then fireworks if the game is over, then the results. Rounds that had already
+  // ended when you arrived (a reload, joining late) go straight to the results.
+  const endKey = `${model.dealKey}:${model.stage}`;
+  const [seenEnd, setSeenEnd] = useState<string | null>(roundEnded ? endKey : null);
+  const [endStep, setEndStep] = useState<{ key: string; step: number }>({ key: '', step: 0 });
+  const steps: ('show' | 'fireworks')[] = [];
+  if (model.roundEndShow) steps.push('show');
+  if (model.stage === 'gameOver' && (model.winners?.length ?? 0) > 0) steps.push('fireworks');
+  const celebrating = roundEnded && seenEnd !== endKey && steps.length > 0;
+  const step = endStep.key === endKey ? endStep.step : 0;
+  const nextStep = () => {
+    if (step + 1 >= steps.length) setSeenEnd(endKey);
+    else setEndStep({ key: endKey, step: step + 1 });
+  };
+  const roundFinished = roundEnded && !celebrating;
+  const winnersTitle = winnersText(model.winners ?? [], names, me);
+
+  // The last finished trick, on request, until the next one finishes.
+  const lastKey = model.lastTrick ? model.lastTrick.plays.map((p) => p.card).join('') : '';
+  const [openLast, setOpenLast] = useState<string | null>(null);
+  const canSeeLast = model.stage === 'play' && !holding && !dealing && model.lastTrick !== null;
+  const showLast = canSeeLast && openLast === lastKey;
   const shownTrick = holding && model.lastTrick ? model.lastTrick.plays : model.trick;
   const trickWinner = holding && model.lastTrick ? model.lastTrick.winner : null;
-  /** Seats are drawn relative to you, so you're always at the bottom. */
-  const bottom = me ?? 0;
 
   let status = model.status;
   if (dealing) status = 'Dealing the cards…';
@@ -161,6 +216,16 @@ export function TrickTable(props: TrickTableProps) {
           <div className="game-actions">
             {props.reactions ? <ReactionPicker reactions={props.reactions} /> : null}
             <SoundToggle />
+            {canSeeLast ? (
+              <button
+                type="button"
+                className={`btn btn-quiet${showLast ? ' btn-quiet-on' : ''}`}
+                aria-expanded={showLast}
+                onClick={() => setOpenLast(showLast ? null : lastKey)}
+              >
+                Last trick
+              </button>
+            ) : null}
             <button type="button" className="btn btn-quiet" onClick={() => setShowScores(true)}>
               Scores
             </button>
@@ -189,7 +254,11 @@ export function TrickTable(props: TrickTableProps) {
                 secondsLeft={isTurn ? secondsLeft : null}
                 stats={model.seatStats(seat, isTurn)}
                 flag={dealing ? null : (model.seatFlag?.(seat) ?? null)}
-                extraClass={model.seatClass?.(seat) ?? ''}
+                extraClass={[
+                  model.seatClass?.(seat) ?? '',
+                  trickWinner === seat ? 'seat-won' : '',
+                ].join(' ')}
+                crowned={model.stage === 'gameOver' && (model.winners ?? []).includes(seat)}
               />
             );
           })}
@@ -236,6 +305,19 @@ export function TrickTable(props: TrickTableProps) {
 
           {!dealing ? model.bidPanel : null}
 
+          {showLast && model.lastTrick ? (
+            <LastTrickPanel
+              trick={model.lastTrick}
+              names={names}
+              me={me}
+              onClose={() => setOpenLast(null)}
+            />
+          ) : null}
+
+          {celebrating && steps[step] === 'show' && model.roundEndShow
+            ? model.roundEndShow({ angleOf, onDone: nextStep })
+            : null}
+
           {deal ? (
             <DealAnimation
               key={deal.key}
@@ -260,6 +342,10 @@ export function TrickTable(props: TrickTableProps) {
           <p className="watching-note">You're watching this game.</p>
         )}
       </main>
+
+      {celebrating && steps[step] === 'fireworks' ? (
+        <Fireworks key={endKey} title={winnersTitle} onDone={nextStep} />
+      ) : null}
 
       {roundFinished ? model.roundResults : null}
 
@@ -297,6 +383,50 @@ export function TrickTable(props: TrickTableProps) {
   );
 }
 
+/** "You win!", "Nadia wins!", "Nadia and Rafi win!" */
+function winnersText(winners: readonly number[], names: string[], me: number | null): string {
+  if (winners.length === 0) return '';
+  const others = winners.filter((s) => s !== me).map((s) => names[s] ?? '');
+  if (me !== null && winners.includes(me)) {
+    return others.length === 0 ? 'You win!' : `You and ${others.join(' and ')} win!`;
+  }
+  return others.length === 1 ? `${others[0]} wins!` : `${others.join(' and ')} win!`;
+}
+
+/** The last finished trick: each player's card and who took it. */
+function LastTrickPanel({
+  trick,
+  names,
+  me,
+  onClose,
+}: {
+  trick: { plays: readonly PlayedCard[]; winner: number };
+  names: string[];
+  me: number | null;
+  onClose: () => void;
+}) {
+  const winnerName = trick.winner === me ? 'You' : (names[trick.winner] ?? '');
+  return (
+    <section className="last-trick" aria-label="Last trick">
+      <div className="last-trick-head">
+        <h2>Last trick</h2>
+        <span>{winnerName} took it</span>
+        <button type="button" className="last-trick-close" aria-label="Close" onClick={onClose}>
+          ×
+        </button>
+      </div>
+      <ol className="last-trick-cards">
+        {trick.plays.map((play) => (
+          <li key={play.card} className={play.seat === trick.winner ? 'last-trick-won' : undefined}>
+            <PlayingCard card={parseCard(play.card)} />
+            <span className="last-trick-name">{play.seat === me ? 'You' : names[play.seat]}</span>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
 /* ---------- Seats ---------- */
 
 /** "Anwar (you)", or just "You" if no name was entered. */
@@ -325,16 +455,24 @@ interface SeatProps {
   stats: ReactNode;
   flag: ReactNode;
   extraClass: string;
+  crowned: boolean;
 }
 
 function Seat(props: SeatProps) {
   const { angle, name, avatar, isYou, isTurn, note, secondsLeft } = props;
   const style = { '--cos': Math.cos(angle), '--sin': Math.sin(angle) } as CSSProperties;
-  const classes = ['seat', isTurn ? 'seat-turn' : '', isYou ? 'seat-you' : '', props.extraClass]
+  const classes = [
+    'seat',
+    isTurn ? 'seat-turn' : '',
+    isYou ? 'seat-you' : '',
+    props.crowned ? 'seat-crowned' : '',
+    props.extraClass.trim(),
+  ]
     .filter(Boolean)
     .join(' ');
   return (
     <div className={classes} style={style}>
+      {props.crowned ? <Crown className="seat-crown" /> : null}
       {avatar ? <Avatar id={avatar} className="seat-avatar" /> : null}
       <div className="seat-info">
         <span className="seat-name">
@@ -505,7 +643,10 @@ function useTableSounds(
       // The deal animation makes its own sounds, one per card.
       if (model.freshDeal && acting(model.stage) && !dealing) sound.deal(model.hand.length || 13);
     } else if (model.playedCount > p.played) {
-      sound.card();
+      if (model.cue === 'cut') sound.cut();
+      else if (model.cue === 'queen') sound.queen();
+      else if (model.cue === 'heartsBroken') sound.heartsBroken();
+      else sound.card();
     }
     if (p && holding && !p.holding && model.lastTrick) sound.trick(model.lastTrick.winner === me);
     if (myTurn && !p?.myTurn) sound.yourTurn();

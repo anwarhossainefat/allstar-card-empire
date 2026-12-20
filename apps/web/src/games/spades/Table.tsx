@@ -2,11 +2,13 @@ import type { ReactNode } from 'react';
 import type { CardId } from '@ace/engine-core';
 import { teamOf, teamSeats, type SpadesView, type Team, type TeamRound } from '@ace/spades';
 import { Modal } from '../../ui/Modal';
+import { Crown } from '../../ui/Crown';
 import {
   TrickTable,
   type SeatNote,
   type TableStage,
   type TrickTableModel,
+  spadeCutCue,
 } from '../shared/TrickTable';
 import './spades.css';
 
@@ -89,6 +91,11 @@ export function SpadesTable({
     dealKey: String(view.round),
     freshDeal: view.phase === 'bidding' && view.bids.every((b) => b === null),
     youWon: me !== null && view.winner === teamOf(me),
+    cue: spadeCutCue(view.trick, view.lastTrick),
+    winners:
+      view.phase === 'gameOver' && view.winner !== null
+        ? names.map((_, seat) => seat).filter((seat) => teamOf(seat) === view.winner)
+        : [],
     status: statusText(view, names, me),
     seatClass: (seat) => `seat-team seat-team-${teamOf(seat)}`,
     seatStats: (seat, turnNow) => {
@@ -335,6 +342,7 @@ function RoundResults({
 
   return (
     <Modal title={title}>
+      {over ? <Crown className="result-crown" /> : null}
       <h2>{title}</h2>
       {over ? (
         <p>
