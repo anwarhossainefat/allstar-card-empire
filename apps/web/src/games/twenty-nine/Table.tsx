@@ -67,6 +67,8 @@ const teamSeats = (team: number) => [team, team + 2];
 const LEVEL_NAMES = ['', 'Double', 'Redouble', 'Full set'] as const;
 /** 29's card order, lowest first: 7 8 Q K 10 A 9 J. */
 const RANK_ORDER_29: readonly Rank[] = ['7', '8', 'Q', 'K', 'T', 'A', '9', 'J'];
+/** Reverse games once shown: J lowest, 7 highest. */
+const RANK_ORDER_REVERSED: readonly Rank[] = RANK_ORDER_29.slice().reverse();
 
 function teamName(team: number, me: number | null): string {
   if (me === null) return `Team ${team + 1}`;
@@ -133,6 +135,13 @@ export function TwentyNineTable({
   const showSeventh = seventhKey !== '' && seenSeventh !== seventhKey;
 
   // A soft chime, for you alone, when you can claim a marriage.
+  // Load the Joker and Reverse cards ahead of time when they can turn up.
+  const extrasOn = view.config.joker || view.config.reverse;
+  useEffect(() => {
+    if (!extrasOn) return;
+    for (const mode of ['joker', 'reverse']) new Image().src = `/cards/${mode}.webp`;
+  }, [extrasOn]);
+
   const couldMarry = useRef(false);
   useEffect(() => {
     if (view.canMarriage && !couldMarry.current) sound.marriage();
@@ -206,7 +215,7 @@ export function TwentyNineTable({
     ) : (
       <CenterPanel view={view} names={names} me={me} send={send} />
     ),
-    rankOrder: RANK_ORDER_29,
+    rankOrder: view.reversed ? RANK_ORDER_REVERSED : RANK_ORDER_29,
     handOverlay: showSeventh ? (
       <SeventhCard card={view.trumpCard as CardId} onDone={() => setSeenSeventh(seventhKey)} />
     ) : null,
@@ -229,7 +238,13 @@ export function TwentyNineTable({
               className="btn btn-primary hand-action"
               onClick={() => send({ type: 'ask' })}
             >
-              {view.seat === view.bidder ? 'Show trump' : 'Ask for trump'}
+              {view.seat !== view.bidder
+                ? 'Ask for trump'
+                : view.mode === 'joker'
+                  ? 'Show no trump'
+                  : view.mode === 'reverse'
+                    ? 'Show reverse'
+                    : 'Show trump'}
             </button>
           ) : null}
         </>
@@ -323,6 +338,31 @@ function countShow(
   return ({ onDone }) => <CountShow view={view} names={names} me={me} onDone={onDone} />;
 }
 
+type ExtraMode = 'joker' | 'reverse';
+const isExtra = (mode: TwentyNineView['mode']): mode is ExtraMode =>
+  mode === 'joker' || mode === 'reverse';
+
+/** The Joker (no trump) or Reverse marker card. */
+function ExtraCard({ mode, className }: { mode: ExtraMode; className?: string }) {
+  return (
+    <img
+      className={className ? `playing-card ${className}` : 'playing-card'}
+      src={`/cards/${mode}.webp`}
+      alt={mode === 'joker' ? 'Joker: no trump' : 'Reverse card'}
+      width={330}
+      height={461}
+      draggable={false}
+      decoding="async"
+    />
+  );
+}
+
+/** What the bidder chose, in words: "No trump", "Reverse (7 high)". */
+const EXTRA_NAMES: Record<ExtraMode, string> = {
+  joker: 'No trump',
+  reverse: 'Reverse (7 high)',
+};
+
 /** The trump card on the table, full size: face down until it is shown. */
 function TrumpSpot({ view }: { view: TwentyNineView }) {
   const chosen =
@@ -333,26 +373,37 @@ function TrumpSpot({ view }: { view: TwentyNineView }) {
     !(view.phase === 'roundOver' && view.results.at(-1)?.cancelled?.kind === 'allPass');
   if (!chosen) return null;
   const trump = view.trump;
-  const shown = view.trumpShown && trump !== null;
+  const extra = isExtra(view.mode) ? view.mode : null;
+  const known = trump !== null || extra !== null;
+  const shown = view.trumpShown && known;
   // The bidder sees their own trump, dimmed (it is still hidden from everyone else).
-  const peek = !shown && view.seat === view.bidder && trump !== null;
-  const face: CardId | null = shown
-    ? (`5${trump}` as CardId)
-    : peek
-      ? (view.trumpCard ?? (`5${trump}` as CardId))
-      : null;
+  const peek = !shown && view.seat === view.bidder && known;
+  const face: CardId | null =
+    extra !== null
+      ? null
+      : shown
+        ? (`5${trump}` as CardId)
+        : peek
+          ? (view.trumpCard ?? (`5${trump}` as CardId))
+          : null;
   return (
     <div className={`tn-trump-spot${shown ? ' tn-trump-spot-shown' : ''}`}>
-      {face ? (
+      {extra !== null && (shown || peek) ? (
+        <ExtraCard mode={extra} className={peek ? 'tn-peek' : undefined} />
+      ) : face ? (
         <PlayingCard card={parseCard(face)} className={peek ? 'tn-peek' : undefined} />
       ) : (
         <PlayingCard faceDown />
       )}
       <span className="tn-trump-spot-label">
-        {shown && trump ? (
+        {shown && extra ? (
+          EXTRA_NAMES[extra]
+        ) : shown && trump ? (
           <>
             Trump <SuitLabel suit={trump} />
           </>
+        ) : peek && extra ? (
+          <>Your {extra === 'joker' ? 'no trump' : 'reverse'} (hidden)</>
         ) : peek && trump ? (
           <>Your trump (hidden)</>
         ) : view.seventh ? (
@@ -481,6 +532,10 @@ function decidingText(
       return asked
         ? 'Count this round, or cancel it?'
         : 'The opponents had no trumps but the 7 and 8: count or cancel?';
+    case 'seventhHidden':
+      return asked
+        ? 'The seventh card is still hidden: cancel the deal?'
+        : 'The seventh card is still hidden: the opponents may cancel.';
   }
 }
 
@@ -581,6 +636,34 @@ function CenterPanel({
             Seventh card <span>your 7th card sets trump; everyone is told</span>
           </button>
         ) : null}
+        {view.config.joker || view.config.reverse ? (
+          <div className="tn-extras">
+            {view.config.joker ? (
+              <button
+                type="button"
+                className="call-btn tn-extra"
+                onClick={() => send({ type: 'joker' })}
+              >
+                <ExtraCard mode="joker" />
+                <span>
+                  No trump <small>the suit led wins</small>
+                </span>
+              </button>
+            ) : null}
+            {view.config.reverse ? (
+              <button
+                type="button"
+                className="call-btn tn-extra"
+                onClick={() => send({ type: 'reverse' })}
+              >
+                <ExtraCard mode="reverse" />
+                <span>
+                  Reverse <small>no trump, 7 high</small>
+                </span>
+              </button>
+            ) : null}
+          </div>
+        ) : null}
       </div>
     );
   }
@@ -667,6 +750,12 @@ const QUESTIONS: Record<
     yes: 'Single hand',
     no: 'No',
   }),
+  seventhHidden: (view, names) => ({
+    title: 'Seventh card still hidden',
+    text: `Seven tricks are done and ${names[view.bidder as number]}’s seventh card is still hidden. Cancel the deal, or play the last trick?`,
+    yes: 'Cancel deal',
+    no: 'Play on',
+  }),
   confirm: () => ({
     title: 'Count this round?',
     text: 'You and your partner had no trumps except the 7 and 8. Count this round, or cancel it?',
@@ -678,6 +767,7 @@ const QUESTIONS: Record<
 /** The trump card turning over in the middle when trump is first shown. */
 function TrumpReveal({ view, onDone }: { view: TwentyNineView; onDone: () => void }) {
   const trump = view.trump as Suit;
+  const extra = isExtra(view.mode) ? view.mode : null;
   const card = view.shownCard ?? (`5${trump}` as CardId);
   useEffect(() => {
     sound.trumpShown();
@@ -696,12 +786,18 @@ function TrumpReveal({ view, onDone }: { view: TwentyNineView; onDone: () => voi
           <PlayingCard faceDown />
         </div>
         <div className="tn-reveal-face">
-          <PlayingCard card={parseCard(card)} />
+          {extra ? <ExtraCard mode={extra} /> : <PlayingCard card={parseCard(card)} />}
         </div>
       </div>
-      <p>
-        Trump: <SuitLabel suit={trump} />
-      </p>
+      {extra === 'joker' ? (
+        <p>No trump! The suit led wins.</p>
+      ) : extra === 'reverse' ? (
+        <p>Reverse! 7 is high, J is low.</p>
+      ) : (
+        <p>
+          Trump: <SuitLabel suit={trump} />
+        </p>
+      )}
     </div>
   );
 }
@@ -799,6 +895,7 @@ function TeamStrip({
                   · Trump <SuitLabel suit={view.trump} />
                 </>
               ) : null}
+              {view.trumpShown && isExtra(view.mode) ? ` · ${EXTRA_NAMES[view.mode]}` : null}
             </span>
           )}
         </div>
@@ -824,6 +921,8 @@ function cancelText(cause: CancelCause, names: string[], me: number | null): str
       return 'Nobody asked for trump all round.';
     case 'opponentsNoTrump':
       return 'The opponents had no trumps except the 7 and 8.';
+    case 'seventhHidden':
+      return 'The seventh card was still hidden after seven tricks.';
   }
 }
 
@@ -930,6 +1029,8 @@ function RoundResults({
               {' '}
               in <SuitLabel suit={r.trump} />
             </>
+          ) : isExtra(r.mode) ? (
+            ` with ${r.mode === 'joker' ? 'no trump' : 'reverse'}`
           ) : null}
           {r.target !== r.bid ? (
             <>

@@ -139,6 +139,8 @@ describe('29 messages', () => {
       { type: 'ditto' },
       { type: 'trump', suit: 'H' },
       { type: 'seventh' },
+      { type: 'joker' },
+      { type: 'reverse' },
       { type: 'decide', yes: true },
       { type: 'ask' },
       { type: 'marriage' },

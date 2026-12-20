@@ -119,6 +119,18 @@ export function TwentyNineRulesForm({
         checked={config.seventhCard}
         onChange={(seventhCard) => update({ seventhCard })}
       />
+      <Toggle
+        label="Joker: no trump"
+        hint="The bidder may choose no trump. Once it is shown, the suit led wins every trick."
+        checked={config.joker}
+        onChange={(joker) => update({ joker })}
+      />
+      <Toggle
+        label="Reverse"
+        hint="The bidder may choose no trump with 7 highest and J lowest, from the trick where it is shown."
+        checked={config.reverse}
+        onChange={(reverse) => update({ reverse })}
+      />
 
       <h3>Stakes</h3>
       <Field label="Doubling">

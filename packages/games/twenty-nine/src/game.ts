@@ -29,6 +29,9 @@ import {
 } from './config';
 import { canFollow, isSureWin, legalPlays, trickWinner, type Play } from './rules';
 
+/** What the bidder chose: a trump suit, no trump (Joker), or reverse (no trump, 7 high). */
+export type TrumpMode = 'suit' | 'joker' | 'reverse';
+
 export type Phase = 'deciding' | 'bidding' | 'trump' | 'playing' | 'roundOver' | 'gameOver';
 
 /** What a decision window asks. */
@@ -39,7 +42,8 @@ export type WindowKind =
   | 'fullSet' // opponents: full set?
   | 'cancel' // no points in eight cards / seventh card without a point trump: cancel or play?
   | 'singleHand' // play single hand?
-  | 'confirm'; // opponents held no trumps but the 7 and 8: count this round or cancel?
+  | 'confirm' // opponents held no trumps but the 7 and 8: count this round or cancel?
+  | 'seventhHidden'; // opponents: the seventh-card trump is still hidden after 7 tricks: cancel?
 
 /** Why a player is asked to cancel the deal. */
 export type CancelReason = 'noPoints' | 'seventhNoPointTrump';
@@ -84,7 +88,8 @@ export type CancelCause =
   | { kind: 'noPoints'; seats: number[] }
   | { kind: 'seventhNoPointTrump'; seat: number }
   | { kind: 'trumpNeverShown' }
-  | { kind: 'opponentsNoTrump' };
+  | { kind: 'opponentsNoTrump' }
+  | { kind: 'seventhHidden' };
 
 export type DoubleLevel = 0 | 1 | 2 | 3;
 export const STAKES: Readonly<Record<DoubleLevel, number>> = { 0: 1, 1: 2, 2: 4, 3: 6 };
@@ -99,6 +104,8 @@ export interface RoundResult {
   target: number | null;
   marriage: number | null;
   trump: Suit | null;
+  /** No trump (Joker) or reverse, when the bidder chose one and it was shown. */
+  mode: TrumpMode;
   seventh: boolean;
   level: DoubleLevel;
   /** The double (or redouble) came from the +5 / −4 rule. */
@@ -140,6 +147,8 @@ export interface TwentyNineState {
    */
   trumpCard: CardId | null;
   trump: Suit | null;
+  /** A trump suit, or no trump (Joker), or reverse. Hidden like the trump until shown. */
+  mode: TrumpMode;
   trumpShown: boolean;
   level: DoubleLevel;
   autoDouble: boolean;
@@ -168,6 +177,10 @@ export type TwentyNineAction =
   /** Choose the trump suit (its 5 goes face down as the marker). */
   | { type: 'trump'; suit: Suit }
   | { type: 'seventh' }
+  /** No trump: a Joker goes face down as the marker. */
+  | { type: 'joker' }
+  /** Reverse: no trump, and once shown a seven is highest and a jack lowest. */
+  | { type: 'reverse' }
   | { type: 'decide'; yes: boolean }
   | { type: 'ask' }
   | { type: 'play'; card: CardId }
@@ -224,6 +237,7 @@ function dealRound(
     seventh: false,
     trumpCard: null,
     trump: null,
+    mode: 'suit',
     trumpShown: false,
     level: 0,
     autoDouble: false,
@@ -340,6 +354,7 @@ function startPlay(state: TwentyNineState, single: number | null): TwentyNineSta
       hands,
       trumpCard: null,
       trump: null,
+      mode: 'suit',
       phase: 'playing',
       window: null,
       singleHand: single,
@@ -377,6 +392,7 @@ function cancelRound(state: TwentyNineState, cause: CancelCause): TwentyNineStat
     target: null,
     marriage: null,
     trump: state.trumpShown ? state.trump : null,
+    mode: state.trumpShown ? state.mode : 'suit',
     seventh: state.seventh,
     level: state.level,
     autoDouble: state.autoDouble,
@@ -450,6 +466,12 @@ function closeWindow(state: TwentyNineState): TwentyNineState {
         .sort((a, b) => best(b) - best(a) || order.indexOf(a) - order.indexOf(b))[0] as number;
       return startPlay({ ...state, window: null }, pick);
     }
+    case 'seventhHidden':
+      // Cancelled only if both opponents say so; otherwise the last trick is played,
+      // and the bidder, left with only the trump card, must show it.
+      return w.seats.every((s) => w.answers[s] === true)
+        ? cancelRound(state, { kind: 'seventhHidden' })
+        : { ...state, phase: 'playing', window: null, turn: state.leader };
     case 'confirm':
       // Counted unless both opponents chose to cancel.
       return w.seats.every((s) => w.answers[s] === false)
@@ -660,6 +682,9 @@ function applyTrump(
   } else if (action.type === 'trump') {
     if (!['S', 'H', 'D', 'C'].includes(action.suit)) throw new Error('Choose a suit');
     next = { ...state, trump: action.suit, turn: null };
+  } else if (action.type === 'joker' || action.type === 'reverse') {
+    if (!state.config[action.type]) throw new Error(`${action.type} is not allowed`);
+    next = { ...state, mode: action.type, turn: null };
   } else {
     throw new Error('Choose a trump');
   }
@@ -682,10 +707,17 @@ function startDoubling(state: TwentyNineState): TwentyNineState {
 
 /* ---------------- Play ---------------- */
 
+/** The bidder has chosen a trump suit, no trump or reverse. */
+const trumpChosen = (state: TwentyNineState) => state.trump !== null || state.mode !== 'suit';
+
+/** A reverse game that has been shown: a seven is highest, a jack lowest. */
+export const isReversed = (state: { mode: TrumpMode; trumpShown: boolean }) =>
+  state.mode === 'reverse' && state.trumpShown;
+
 /** Whether `seat` may ask for (or, as the bidder, show) the trump now. */
 export function canAsk(state: TwentyNineState, seat: number): boolean {
   if (state.phase !== 'playing' || state.turn !== seat || state.trumpShown) return false;
-  if (state.singleHand !== null || state.trump === null) return false;
+  if (state.singleHand !== null || !trumpChosen(state)) return false;
   const hand = state.hands[seat] ?? [];
   if (seat === state.bidder && hand.length === 0) return true; // Only the trump card left.
   return state.trick.length > 0 && !canFollow(hand, state.trick);
@@ -776,7 +808,7 @@ function applyPlay(state: TwentyNineState, seat: number, card: CardId): TwentyNi
     };
   }
 
-  const winner = (trickWinner(trick) as Play).seat;
+  const winner = (trickWinner(trick, isReversed(state)) as Play).seat;
   const done = { plays: trick, winner };
   const tricks = [...state.tricks, done];
   const base = {
@@ -790,7 +822,18 @@ function applyPlay(state: TwentyNineState, seat: number, card: CardId): TwentyNi
   };
   const singleLost = state.singleHand !== null && winner !== state.singleHand;
   if (tricks.length < CARDS_EACH && !singleLost) {
-    return { ...base, leader: winner, turn: winner };
+    const next = { ...base, leader: winner, turn: winner };
+    if (
+      tricks.length === CARDS_EACH - 1 &&
+      state.seventh &&
+      !state.trumpShown &&
+      state.singleHand === null &&
+      state.config.cancelChoices
+    ) {
+      // Seven tricks and the seventh card is still hidden: the opponents may cancel.
+      return openWindow(next, 'seventhHidden', opponentsOf(state));
+    }
+    return next;
   }
   return endOfPlay({ ...base, turn: null });
 }
@@ -854,6 +897,7 @@ function scoreRound(state: TwentyNineState): TwentyNineState {
     target,
     marriage: state.marriage,
     trump: state.singleHand === null ? state.trump : null,
+    mode: state.singleHand === null ? state.mode : 'suit',
     seventh: state.seventh,
     level: state.level,
     autoDouble: state.autoDouble,
@@ -910,6 +954,8 @@ export function applyAction(
       return applyBid(state, seat, action);
     case 'trump':
     case 'seventh':
+    case 'joker':
+    case 'reverse':
       return applyTrump(state, seat, action);
     case 'decide':
       return applyDecision(state, seat, action.yes);
@@ -976,6 +1022,10 @@ export interface TwentyNineView {
   shownCard: CardId | null;
   /** The trump suit: known to everyone once shown, and always to the bidder. */
   trump: Suit | null;
+  /** Suit, no trump (Joker) or reverse: known like the trump (null while you can't know). */
+  mode: TrumpMode | null;
+  /** A reverse game has been shown: a seven is highest. */
+  reversed: boolean;
   trumpShown: boolean;
   level: DoubleLevel;
   autoDouble: boolean;
@@ -1059,6 +1109,8 @@ export function getPlayerView(state: TwentyNineState, seat: number): TwentyNineV
     trumpCardDown: state.trumpCard !== null && !state.trumpShown && state.singleHand === null,
     shownCard: state.seventh && state.trumpShown ? state.trumpCard : null,
     trump: state.trumpShown || isBidder ? state.trump : null,
+    mode: state.trumpShown || isBidder ? state.mode : null,
+    reversed: isReversed(state),
     trumpShown: state.trumpShown,
     level: state.level,
     autoDouble: state.autoDouble,

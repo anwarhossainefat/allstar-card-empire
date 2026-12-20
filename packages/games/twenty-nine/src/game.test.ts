@@ -359,6 +359,114 @@ describe('play', () => {
   });
 });
 
+describe('Joker (no trump) and reverse', () => {
+  const EXTRAS = { ...BANGLADESHI_CONFIG, joker: true, reverse: true };
+  /** Seat 0 wins at 16 and chooses `mode`; then nobody cancels or doubles. */
+  const chosen = (mode: 'joker' | 'reverse') =>
+    act(
+      fresh(EXTRAS),
+      [0, bid(16)],
+      [1, pass],
+      [3, pass],
+      [2, pass],
+      [0, { type: mode }],
+      [1, no],
+      [3, no],
+      [1, no],
+      [0, no],
+      [2, no],
+    );
+
+  it('are off unless the host turns them on', () => {
+    const s = act(fresh(), [0, bid(16)], [1, pass], [3, pass], [2, pass]);
+    expect(() => act(s, [0, { type: 'joker' }])).toThrow();
+    expect(() => act(s, [0, { type: 'reverse' }])).toThrow();
+  });
+
+  it('Joker: hidden like a trump; once asked, there is no trump and the suit led wins', () => {
+    let s = chosen('joker');
+    expect(getPlayerView(s, 0).mode).toBe('joker');
+    expect(getPlayerView(s, 1).mode).toBeNull();
+    s = act(s, [0, play('JH')], [1, play('7H')], [2, play('TH')], [3, { type: 'ask' }]);
+    const view = getPlayerView(s, 3);
+    expect(view.mode).toBe('joker');
+    expect(view.trump).toBeNull();
+    expect(view.legal.length).toBe(8); // No trump to play: any card.
+    s = act(s, [3, play('7C')]);
+    expect(s.lastTrick?.winner).toBe(0);
+    expect(getPlayerView(s, 0).canMarriage).toBe(false);
+  });
+
+  it('reverse: from the trick where it is shown, a seven is highest; points stay the same', () => {
+    let s = chosen('reverse');
+    expect(getPlayerView(s, 2).reversed).toBe(false);
+    s = act(s, [0, play('JH')], [1, play('7H')], [2, play('TH')], [3, { type: 'ask' }]);
+    expect(getPlayerView(s, 2).reversed).toBe(true);
+    s = act(s, [3, play('7C')]);
+    // That trick is already reversed: the 7 of hearts beats the jack.
+    expect(s.lastTrick?.winner).toBe(1);
+    // And so is the next one: the 8 of spades beats the 10.
+    s = act(s, [1, play('8S')], [2, play('QD')], [3, play('8C')], [0, play('TS')]);
+    expect(s.lastTrick?.winner).toBe(1);
+    expect(getPlayerView(s, 0).tricks.length).toBe(2);
+  });
+
+  it('Joker or reverse never shown: the deal is cancelled', () => {
+    const even = withDeal(
+      setupTwentyNine({ config: EXTRAS, seed: 'even' }),
+      ['JS 9S JH 9H', 'AS TS AH TH', 'KS QS KH QH', '8S 7S 8H 7H'],
+      ['JD 9D JC 9C', 'AD TD AC TC', 'KD QD KC QC', '8D 7D 8C 7C'],
+    );
+    let s = act(even, [0, bid(16)], [1, pass], [3, pass], [2, pass], [0, { type: 'reverse' }]);
+    while (s.phase === 'deciding') s = act(s, [waitingSeats(s)[0] as number, no]);
+    for (let guard = 0; guard < 40 && s.phase === 'playing'; guard++) {
+      const seat = s.turn as number;
+      s = act(s, [seat, play(getPlayerView(s, seat).legal[0] as string)]);
+    }
+    expect(s.results[0]?.cancelled).toEqual({ kind: 'trumpNeverShown' });
+  });
+});
+
+describe('seventh card still hidden after seven tricks', () => {
+  /** The seventh card is the jack of clubs; nobody asks for seven tricks. */
+  function sevenTricks(): TwentyNineState {
+    const even = withDeal(
+      setupTwentyNine({ seed: 'even' }),
+      ['JS 9S JH 9H', 'AS TS AH TH', 'KS QS KH QH', '8S 7S 8H 7H'],
+      ['JD 9D JC 9C', 'AD TD AC TC', 'KD QD KC QC', '8D 7D 8C 7C'],
+    );
+    let s = act(even, [0, bid(16)], [1, pass], [3, pass], [2, pass], [0, { type: 'seventh' }]);
+    while (s.phase === 'deciding') s = act(s, [waitingSeats(s)[0] as number, no]);
+    for (let guard = 0; guard < 40 && s.phase === 'playing'; guard++) {
+      const seat = s.turn as number;
+      s = act(s, [seat, play(getPlayerView(s, seat).legal[0] as string)]);
+    }
+    return s;
+  }
+
+  it('the opponents are asked; if both cancel, the deal is off', () => {
+    const s = sevenTricks();
+    expect(s.tricks.length).toBe(7);
+    expect(s.window?.kind).toBe('seventhHidden');
+    expect(s.window?.seats).toEqual([1, 3]);
+    const done = act(s, [1, yes], [3, yes]);
+    expect(done.results[0]?.cancelled).toEqual({ kind: 'seventhHidden' });
+  });
+
+  it('if either plays on, the last trick is played and the bidder shows the trump', () => {
+    let s = act(sevenTricks(), [1, no], [3, yes]);
+    expect(s.phase).toBe('playing');
+    for (let guard = 0; guard < 10 && s.phase === 'playing'; guard++) {
+      const seat = s.turn as number;
+      const view = getPlayerView(s, seat);
+      s = act(s, [seat, view.mustAsk ? { type: 'ask' } : play(view.legal[0] as string)]);
+    }
+    expect(s.trumpShown).toBe(true);
+    expect(s.results[0]?.cancelled).toBeNull();
+    expect(s.results[0]?.trump).toBe('C');
+  });
+});
+
 describe('computer player speed', () => {
   it('hard decisions are quick on average', async () => {
     const { createRng } = await import('@ace/engine-core');

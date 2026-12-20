@@ -60,6 +60,7 @@ describe('29 rooms', () => {
   it.each([
     ['Bangladeshi', BANGLADESHI_CONFIG],
     ['International', INTERNATIONAL_CONFIG],
+    ['Joker and reverse', { ...BANGLADESHI_CONFIG, joker: true, reverse: true }],
   ])('plays a whole %s game with two people and two computer players', (_name, config) => {
     let room = send(lobby(), HOST, { type: 'setConfig', config });
     expect(room.config).toEqual(config);

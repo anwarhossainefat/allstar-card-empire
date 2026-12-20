@@ -354,6 +354,45 @@
   white-space: normal;
 }
 
+/* No trump (Joker) and Reverse: a small card beside the name. */
+.tn-extras {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.tn-extra {
+  height: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  text-align: left;
+  font-size: 1rem;
+}
+
+.tn-extra .playing-card {
+  width: 26px;
+  height: auto;
+  flex: none;
+  border-radius: 3px;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.3);
+}
+
+.tn-extra span {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+
+.tn-extra small {
+  font-family: var(--font-body);
+  font-weight: 400;
+  font-size: 0.6875rem;
+  color: var(--ink-soft);
+}
+
 .tn-question {
   width: min(88%, 340px);
 }

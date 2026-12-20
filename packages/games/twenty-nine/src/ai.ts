@@ -11,7 +11,17 @@
  *   the hidden hands many times and plays the card that does best on average.
  */
 import type { CardId, Suit } from '@ace/engine-core';
-import { DECK_29, SUITS_29, cardPoints, maxBid, partnerOf, power, suitOf, teamOf } from './config';
+import {
+  DECK_29,
+  SUITS_29,
+  cardPoints,
+  maxBid,
+  partnerOf,
+  power,
+  rankPower,
+  suitOf,
+  teamOf,
+} from './config';
 import {
   applyAction,
   getPlayerView,
@@ -23,7 +33,13 @@ import { trickWinner, type Play } from './rules';
 
 export type BotLevel = 'easy' | 'normal' | 'hard';
 
-const byPower = (a: CardId, b: CardId) => power(a) - power(b);
+/**
+ * Card order for the play helpers below. It is set from the view at the start of each
+ * decision: reverse games, once shown, rank a seven highest.
+ */
+let reversedNow = false;
+const pw = (card: CardId) => rankPower(card, reversedNow);
+const byPower = (a: CardId, b: CardId) => pw(a) - pw(b);
 const lowest = (cards: readonly CardId[]) => cards.slice().sort(byPower)[0] as CardId;
 const highest = (cards: readonly CardId[]) => cards.slice().sort(byPower).at(-1) as CardId;
 
@@ -83,8 +99,41 @@ function chooseBid(view: TwentyNineView, wobble: number): TwentyNineAction {
   return { type: 'pass' };
 }
 
+/** No-trump strength of these cards with the order turned over (sevens high). */
+export function reverseValue(cards: readonly CardId[]): number {
+  let value = 0;
+  for (const card of cards) {
+    const has = (rank: string) => cards.includes(`${rank}${suitOf(card)}` as CardId);
+    const rank = card.charAt(0);
+    value +=
+      (
+        { '7': 3, '8': has('7') ? 2.2 : 1.2, Q: has('7') ? 1.2 : 0.7, K: 0.5 } as Record<
+          string,
+          number
+        >
+      )[rank] ?? 0;
+    // Our own jacks and nines become losers that give points away.
+    value -= cardPoints(card) * 0.6;
+  }
+  return value;
+}
+
+/** No-trump strength (suit led wins, normal order). */
+export function noTrumpValue(cards: readonly CardId[]): number {
+  return handValue(cards, 'none' as Suit);
+}
+
 function chooseTrump(view: TwentyNineView): TwentyNineAction {
-  return { type: 'trump', suit: bestTrump(view.hand).suit };
+  const best = bestTrump(view.hand);
+  if (view.config.reverse && reverseValue(view.hand) > best.value + 1) return { type: 'reverse' };
+  // No trump when no suit is worth more than one card of it.
+  const longest = Math.max(
+    ...SUITS_29.map((suit) => view.hand.filter((c) => suitOf(c) === suit).length),
+  );
+  if (view.config.joker && longest === 1 && noTrumpValue(view.hand) >= best.value - 1.2) {
+    return { type: 'joker' };
+  }
+  return { type: 'trump', suit: best.suit };
 }
 
 /* ---------- Decisions ---------- */
@@ -160,6 +209,11 @@ function chooseDecision(view: TwentyNineView, level: BotLevel, random: () => num
       const made = bidTeam !== null && points[bidTeam] >= (view.target ?? 0);
       return !made;
     }
+    case 'seventhHidden': {
+      // Cancel when the bidders are close to their bid: the last trick could get them there.
+      const points = teamPointsFromTricks(view);
+      return bidTeam !== null && points[bidTeam] + 4 >= (view.target ?? 0);
+    }
   }
 }
 
@@ -182,7 +236,7 @@ function unseenCards(view: TwentyNineView): Set<CardId> {
 
 /** No unseen card of the suit is higher. */
 function isBoss(card: CardId, unseen: Set<CardId>): boolean {
-  for (const c of unseen) if (suitOf(c) === suitOf(card) && power(c) > power(card)) return false;
+  for (const c of unseen) if (suitOf(c) === suitOf(card) && pw(c) > pw(card)) return false;
   return true;
 }
 
@@ -193,9 +247,9 @@ function throwAway(cards: readonly CardId[], trump: Suit | null): CardId {
     .sort(
       (a, b) =>
         cardPoints(a) * 10 +
-        power(a) +
+        pw(a) +
         (suitOf(a) === trump ? 30 : 0) -
-        (cardPoints(b) * 10 + power(b) + (suitOf(b) === trump ? 30 : 0)),
+        (cardPoints(b) * 10 + pw(b) + (suitOf(b) === trump ? 30 : 0)),
     )[0] as CardId;
 }
 
@@ -204,17 +258,18 @@ function feed(cards: readonly CardId[], trump: Suit | null): CardId {
   const pool = cards.filter((c) => suitOf(c) !== trump || cards.every((d) => suitOf(d) === trump));
   return (pool.length > 0 ? pool : cards)
     .slice()
-    .sort((a, b) => cardPoints(b) - cardPoints(a) || power(a) - power(b))[0] as CardId;
+    .sort((a, b) => cardPoints(b) - cardPoints(a) || pw(a) - pw(b))[0] as CardId;
 }
 
 function beats(card: CardId, winning: Play, trumpShown: Suit | null, led: Suit): boolean {
   const isTrump = trumpShown !== null && suitOf(card) === trumpShown;
-  if (winning.trump) return isTrump && power(card) > power(winning.card);
-  if (isTrump) return led !== trumpShown || power(card) > power(winning.card);
-  return suitOf(card) === led && power(card) > power(winning.card);
+  if (winning.trump) return isTrump && pw(card) > pw(winning.card);
+  if (isTrump) return led !== trumpShown || pw(card) > pw(winning.card);
+  return suitOf(card) === led && pw(card) > pw(winning.card);
 }
 
 function choosePlayCard(view: TwentyNineView): TwentyNineAction {
+  reversedNow = view.reversed;
   const legal = view.legal;
   if (legal.length === 1) return { type: 'play', card: legal[0] as CardId };
   const trumpShown = view.trumpShown ? view.trump : null;
@@ -241,7 +296,7 @@ function choosePlayCard(view: TwentyNineView): TwentyNineAction {
       return {
         type: 'play',
         card: pointBosses.sort(
-          (a, b) => cardPoints(b) - cardPoints(a) || power(b) - power(a),
+          (a, b) => cardPoints(b) - cardPoints(a) || pw(b) - pw(a),
         )[0] as CardId,
       };
     }
@@ -251,7 +306,7 @@ function choosePlayCard(view: TwentyNineView): TwentyNineAction {
   }
 
   const led = suitOf((trick[0] as Play).card);
-  const winning = trickWinner(trick) as Play;
+  const winning = trickWinner(trick, view.reversed) as Play;
   const partnerWinning = teamOf(winning.seat) === teamOf(view.seat);
   const points = trick.reduce((s, p) => s + cardPoints(p.card), 0);
   const following = legal.some((c) => suitOf(c) === led);
@@ -299,7 +354,9 @@ function wantsToAsk(view: TwentyNineView): boolean {
   if (!view.canAsk) return false;
   const trick = view.trick;
   if (trick.length === 0) return true; // Bidder with only the trump card left.
-  const winning = trickWinner(trick) as Play;
+  // No trump or reverse: the bidder shows it at the first chance (unshown, the deal is off).
+  if (view.seat === view.bidder && view.mode !== 'suit') return true;
+  const winning = trickWinner(trick, view.reversed) as Play;
   if (teamOf(winning.seat) === teamOf(view.seat)) return false;
   const points = trick.reduce((s, p) => s + cardPoints(p.card), 0);
   if (view.seat === view.bidder) {
@@ -376,6 +433,7 @@ function imagine(view: TwentyNineView, hands: CardId[][]): TwentyNineState {
     seventh: view.seventh,
     trumpCard: null,
     trump: view.trump,
+    mode: view.mode ?? 'suit',
     trumpShown: true,
     level: view.level,
     autoDouble: view.autoDouble,

@@ -2,7 +2,7 @@
  * Pure 29 rule helpers: who wins a trick, legal plays, points, the single-hand check.
  */
 import type { CardId, Suit } from '@ace/engine-core';
-import { DECK_29, SUITS_29, cardPoints, power, suitOf } from './config';
+import { DECK_29, SUITS_29, cardPoints, power, rankPower, suitOf } from './config';
 
 export interface Play {
   seat: number;
@@ -15,14 +15,19 @@ export interface Play {
   trump: boolean;
 }
 
-/** The winning play so far: the highest counting trump, otherwise the highest card of the suit led. */
-export function trickWinner(trick: readonly Play[]): Play | null {
+/**
+ * The winning play so far: the highest counting trump, otherwise the highest card of the
+ * suit led. `reversed`: a reverse game once shown, where a seven is highest and a jack lowest.
+ */
+export function trickWinner(trick: readonly Play[], reversed = false): Play | null {
   const first = trick[0];
   if (!first) return null;
   const trumps = trick.filter((p) => p.trump);
   const pool =
     trumps.length > 0 ? trumps : trick.filter((p) => suitOf(p.card) === suitOf(first.card));
-  return pool.reduce((best, p) => (power(p.card) > power(best.card) ? p : best));
+  return pool.reduce((best, p) =>
+    rankPower(p.card, reversed) > rankPower(best.card, reversed) ? p : best,
+  );
 }
 
 export const trickPoints = (trick: readonly { card: CardId }[]): number =>

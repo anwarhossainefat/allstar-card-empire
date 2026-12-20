@@ -38,6 +38,13 @@ export interface TwentyNineConfig {
    * opponents' double is redoubled automatically (no full set); at −5 there is no doubling.
    */
   endgameDoubles: boolean;
+  /** The bidder may choose no trump (a Joker is the marker): the suit led wins. */
+  joker: boolean;
+  /**
+   * The bidder may choose reverse (no trump, 7 high and J low; points unchanged). The
+   * order turns over on the trick where it is shown, and stays for the rest of the round.
+   */
+  reverse: boolean;
 }
 
 export const PLAYERS = 4;
@@ -58,6 +65,8 @@ export const BANGLADESHI_CONFIG: TwentyNineConfig = {
   cancelChoices: true,
   hiddenPoints: true,
   endgameDoubles: true,
+  joker: false,
+  reverse: false,
 };
 
 export const INTERNATIONAL_CONFIG: TwentyNineConfig = {
@@ -74,6 +83,8 @@ export const INTERNATIONAL_CONFIG: TwentyNineConfig = {
   cancelChoices: false,
   hiddenPoints: false,
   endgameDoubles: false,
+  joker: false,
+  reverse: false,
 };
 
 export const DEFAULT_TWENTY_NINE_CONFIG = BANGLADESHI_CONFIG;
@@ -121,6 +132,11 @@ export const suitOf = (card: CardId): Suit => card.charAt(1) as Suit;
 /** 7 for a jack down to 0 for a seven (higher wins). */
 export function power(card: CardId): number {
   return RANK_ORDER.length - 1 - RANK_ORDER.indexOf(card.charAt(0) as (typeof RANK_ORDER)[number]);
+}
+
+/** Power with the order turned over when `reversed` (reverse games: a seven is highest). */
+export function rankPower(card: CardId, reversed: boolean): number {
+  return reversed ? RANK_ORDER.length - 1 - power(card) : power(card);
 }
 
 export function cardPoints(card: CardId): number {
@@ -173,7 +189,9 @@ export function validateTwentyNineConfig(c: TwentyNineConfig): void {
     typeof c.singleHand === 'boolean' &&
     typeof c.cancelChoices === 'boolean' &&
     typeof c.hiddenPoints === 'boolean' &&
-    typeof c.endgameDoubles === 'boolean';
+    typeof c.endgameDoubles === 'boolean' &&
+    typeof c.joker === 'boolean' &&
+    typeof c.reverse === 'boolean';
   if (!ok) throw new Error('Invalid 29 settings');
 }
 
@@ -195,6 +213,9 @@ export function parseTwentyNineConfig(value: unknown): TwentyNineConfig | null {
     cancelChoices: v.cancelChoices,
     hiddenPoints: v.hiddenPoints,
     endgameDoubles: v.endgameDoubles,
+    // Added later: settings saved before then simply don't have them.
+    joker: v.joker ?? false,
+    reverse: v.reverse ?? false,
   } as TwentyNineConfig;
   try {
     validateTwentyNineConfig(config);

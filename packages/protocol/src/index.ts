@@ -324,6 +324,10 @@ function parseAction(v: unknown): GameAction | null {
         : null;
     case 'seventh':
       return { type: 'seventh' };
+    case 'joker':
+      return { type: 'joker' };
+    case 'reverse':
+      return { type: 'reverse' };
     case 'decide':
       return typeof v.yes === 'boolean' ? { type: 'decide', yes: v.yes } : null;
     case 'ask':

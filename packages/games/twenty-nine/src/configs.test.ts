@@ -45,6 +45,8 @@ function randomConfig(seed: string): TwentyNineConfig {
     cancelChoices: pick([false, true]),
     hiddenPoints: pick([false, true]),
     endgameDoubles: pick([false, true]),
+    joker: pick([false, true]),
+    reverse: pick([false, true]),
   };
 }
 

@@ -26,6 +26,18 @@ export function TWENTY_NINE_RULES_LINES(c: TwentyNineConfig): string[] {
       ? 'Can’t follow suit? Throw any card, or ask to see the trump and then play one.'
       : 'Can’t follow suit? You must ask to see the trump.',
   ];
+  if (c.joker)
+    lines.push(
+      'Joker: the bidder may choose no trump instead (a Joker goes face down). Once asked, the suit led wins every trick.',
+    );
+  if (c.reverse)
+    lines.push(
+      'Reverse: the bidder may choose no trump with the order turned over. From the trick where it is shown, 7 is highest and J lowest; points stay the same.',
+    );
+  if (c.joker || c.reverse)
+    lines.push(
+      'If nobody ever asks, a no trump or reverse deal is cancelled, like a hidden trump.',
+    );
   if (c.marriage === 'bangladeshi') {
     lines.push(
       'Marriage (K and Q of trump): the bidding team’s 16–20 becomes 16, higher bids drop by 4; held by the opponents, +4.',
@@ -51,6 +63,10 @@ export function TWENTY_NINE_RULES_LINES(c: TwentyNineConfig): string[] {
   if (c.cancelChoices)
     lines.push(
       'A player with no points (or opponents with no trumps but the 7 and 8) may cancel the deal.',
+    );
+  if (c.cancelChoices && c.seventhCard)
+    lines.push(
+      'Seventh card still hidden after seven tricks: the opponents may cancel (both must agree).',
     );
   if (c.hiddenPoints)
     lines.push('Points taken stay hidden until the round ends: count them yourself.');
