@@ -16,7 +16,8 @@ const GAMES = [
     name: 'Spades',
     rules: 'Bid with a partner, play spades as trump, and dare a nil bid.',
     players: '4 players, 2 teams',
-    status: 'Planned',
+    status: 'Play now',
+    href: '#/spades',
   },
   {
     name: 'Hearts',

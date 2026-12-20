@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react';
 import {
   MAX_PLAYERS_IN_APP,
   MIN_PLAYERS,
@@ -8,6 +7,7 @@ import {
   type CallBridgeConfig,
   type PresetId,
 } from '@ace/call-bridge';
+import { Field, Segmented } from '../../ui/Form';
 
 const PRESET_BLURB: Record<Exclude<PresetId, 'custom'>, string> = {
   international: 'Call Break rules used by most apps: +0.1 per extra trick, strict play.',
@@ -151,40 +151,6 @@ export function RulesForm({ config, onChange }: RulesFormProps) {
         onChange={(redealLowCalls) => update({ redealLowCalls })}
       />
     </>
-  );
-}
-
-export function Field({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="field">
-      <span className="field-label">{label}</span>
-      {children}
-    </div>
-  );
-}
-
-interface SegmentedProps<T> {
-  label: string;
-  options: { value: T; label: string }[];
-  value: T;
-  onChange: (value: T) => void;
-}
-
-export function Segmented<T>({ label, options, value, onChange }: SegmentedProps<T>) {
-  return (
-    <div className="segmented segmented-light" role="radiogroup" aria-label={label}>
-      {options.map((option) => (
-        <button
-          key={option.label}
-          type="button"
-          role="radio"
-          aria-checked={option.value === value}
-          onClick={() => onChange(option.value)}
-        >
-          {option.label}
-        </button>
-      ))}
-    </div>
   );
 }
 

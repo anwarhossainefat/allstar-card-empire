@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { makeConfig } from '@ace/call-bridge';
 import {
   DEFAULT_AVATAR,
+  kindOfConfig,
   ROOM_CODE_PATTERN,
   cleanNickname,
   normalizeRoomCode,
@@ -84,5 +85,29 @@ describe('codes, ids and names', () => {
     expect(cleanNickname('a\nb')).toBe('ab');
     expect(cleanNickname('   ')).toBeNull();
     expect(cleanNickname('x'.repeat(40))).toHaveLength(20);
+  });
+});
+
+describe('Spades messages', () => {
+  it('accepts bids, seat swaps, shuffles and Spades rules', () => {
+    expect(
+      parseClientMessage(JSON.stringify({ type: 'action', action: { type: 'bid', value: 0 } })),
+    ).toEqual({
+      type: 'action',
+      action: { type: 'bid', value: 0 },
+    });
+    expect(parseClientMessage('{"type":"swapSeats","a":1,"b":2}')).toEqual({
+      type: 'swapSeats',
+      a: 1,
+      b: 2,
+    });
+    expect(parseClientMessage('{"type":"swapSeats","a":"x","b":2}')).toBe(null);
+    expect(parseClientMessage('{"type":"shuffleSeats"}')).toEqual({ type: 'shuffleSeats' });
+    const config = { target: 500, loseAt: -200, nil: true, bagLimit: 10, bagPenalty: 100 };
+    expect(parseClientMessage(JSON.stringify({ type: 'setConfig', config }))).toEqual({
+      type: 'setConfig',
+      config,
+    });
+    expect(kindOfConfig(config)).toBe('spades');
   });
 });

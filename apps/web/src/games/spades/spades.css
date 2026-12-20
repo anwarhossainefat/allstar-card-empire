@@ -1,0 +1,179 @@
+/* Spades: two teams. Team 1 (seats 1 & 3) is gold, team 2 (seats 2 & 4) is silver-blue. */
+:root {
+  --team-0: #e2b84f;
+  --team-1: #9fc3e8;
+}
+
+/* A coloured bar on the left of each seat badge shows the team. */
+.seat-team {
+  border-left: 4px solid var(--team-color);
+}
+
+.seat-team-0 {
+  --team-color: var(--team-0);
+}
+
+.seat-team-1 {
+  --team-color: var(--team-1);
+}
+
+/* ---------- Team scores above the table ---------- */
+
+.team-strip {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 0 0 8px;
+}
+
+.team-score {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-rows: auto auto;
+  column-gap: 10px;
+  align-items: baseline;
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: rgb(20 4 9 / 0.55);
+  border-left: 4px solid var(--team-color);
+}
+
+.team-score-0 {
+  --team-color: var(--team-0);
+}
+
+.team-score-1 {
+  --team-color: var(--team-1);
+}
+
+.team-score-name {
+  font-weight: 600;
+  font-size: 0.9375rem;
+}
+
+.team-score-players {
+  margin-left: 8px;
+  font-weight: 400;
+  font-size: 0.8125rem;
+  color: var(--on-felt-muted);
+}
+
+.team-score-total {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  align-self: center;
+  font-family: var(--font-display);
+  font-size: 1.625rem;
+  color: var(--team-color);
+}
+
+.team-score-detail {
+  font-size: 0.8125rem;
+  color: var(--on-felt-muted);
+}
+
+/* ---------- Nil ---------- */
+
+.nil-chip {
+  display: inline-block;
+  padding: 0 7px;
+  border-radius: 9px;
+  background: var(--brass);
+  color: var(--felt-deep);
+  font-weight: 700;
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+
+.nil-chip-broken {
+  background: #8a7a7a;
+  color: var(--stock);
+  text-decoration: line-through;
+}
+
+.bid-grid {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.nil-btn {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  margin-top: 8px;
+  background: #f6e3b4;
+  border-color: var(--brass-deep);
+}
+
+.nil-btn span {
+  font-family: var(--font-body);
+  font-weight: 400;
+  font-size: 0.8125rem;
+  color: var(--ink-soft);
+}
+
+.nil-line {
+  display: block;
+  font-size: 0.8125rem;
+}
+
+/* ---------- End-of-round sheet ---------- */
+
+.spades-result th[scope='col'] {
+  text-align: right;
+}
+
+.spades-result th.you {
+  color: var(--felt);
+}
+
+.spades-result td {
+  text-align: right;
+}
+
+.spades-result .score-detail {
+  display: block;
+}
+
+/* Short landscape phones: keep the strip slim. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .team-strip {
+    margin-bottom: 4px;
+    gap: 6px;
+  }
+
+  /* One slim line per team: name, details, score. */
+  .team-score {
+    grid-template-columns: auto 1fr auto;
+    grid-template-rows: auto;
+    align-items: center;
+    padding: 1px 10px;
+  }
+
+  .team-score-name {
+    font-size: 0.75rem;
+  }
+
+  .team-score-players {
+    display: none;
+  }
+
+  .team-score-detail {
+    grid-column: 2;
+    grid-row: 1;
+    font-size: 0.6875rem;
+  }
+
+  .team-score-total {
+    grid-column: 3;
+    grid-row: 1;
+    font-size: 1rem;
+  }
+
+  .bid-grid .call-btn,
+  .nil-btn {
+    height: 32px;
+    font-size: 1rem;
+  }
+}

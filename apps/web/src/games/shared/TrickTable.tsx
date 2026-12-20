@@ -1,0 +1,599 @@
+/**
+ * The table every trick-taking game shares: seats with avatars round the felt,
+ * the deal animation, cards played to the middle, your hand, sounds, the turn timer
+ * and reactions. Each game supplies its own parts (bid buttons, seat details,
+ * status text, score sheets) through `TrickTableModel`.
+ */
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { cardId, parseCard, sortHand, type CardId } from '@ace/engine-core';
+import { PlayingCard } from '../../cards/PlayingCard';
+import { Avatar, ComputerIcon } from '../../ui/Avatar';
+import { Modal } from '../../ui/Modal';
+import { TopBar } from '../../ui/TopBar';
+import { PORTRAIT_PHONE_QUERY, useMediaQuery } from '../../ui/gameMode';
+import { RotateNotice } from '../../ui/RotateNotice';
+import { sound, useSoundOn } from '../../ui/sound';
+import { DealAnimation, arrivalTime, useDeal, type Deal } from './DealAnimation';
+import './table.css';
+
+export interface PlayedCard {
+  seat: number;
+  card: CardId;
+}
+
+export type SeatNote = 'bot' | 'away' | null;
+
+/** Where the game is: players bidding/calling, playing cards, or between rounds. */
+export type TableStage = 'bid' | 'play' | 'roundOver' | 'gameOver';
+
+/** Everything about the game that the shared table draws. Built by each game from its view. */
+export interface TrickTableModel {
+  players: number;
+  round: number;
+  /** "Round 3 of 5", "Round 3". */
+  roundLabel: string;
+  dealer: number;
+  stage: TableStage;
+  turn: number | null;
+  hand: readonly CardId[];
+  handCounts: readonly number[];
+  legal: readonly CardId[];
+  trick: readonly PlayedCard[];
+  lastTrick: { plays: readonly PlayedCard[]; winner: number } | null;
+  /** Cards played so far this round (drives the card sound). */
+  playedCount: number;
+  /** Changes with every new deal. */
+  dealKey: string;
+  /** Nobody has bid yet: the cards were only just dealt. */
+  freshDeal: boolean;
+  /** At game over: did you win? (for the sound) */
+  youWon: boolean;
+  /** The status line when nothing shared (dealing, a trick being shown) takes priority. */
+  status: string;
+  /** The line under a seat's name (bid, tricks won, ...). */
+  seatStats: (seat: number, turnNow: boolean) => ReactNode;
+  /** A tag under the seat (e.g. "Side off"), shown once the cards are dealt. */
+  seatFlag?: (seat: number) => ReactNode;
+  /** Extra class on a seat (e.g. a team colour). */
+  seatClass?: (seat: number) => string;
+  /** Shown in the middle of the table when it's your turn to bid or call. */
+  bidPanel: ReactNode;
+  /** Shown above the table (e.g. team scores). */
+  scoreStrip?: ReactNode;
+  /** The Scores dialog body. */
+  scoreSheet: ReactNode;
+  /** The end-of-round dialog (shown when a round or the game finishes). */
+  roundResults: ReactNode;
+}
+
+export interface TrickTableProps {
+  model: TrickTableModel;
+  names: string[];
+  avatars: string[];
+  /** Your seat, or null if you're watching. */
+  me: number | null;
+  /** A finished trick is on display. */
+  holding: boolean;
+  seatNotes?: SeatNote[];
+  play: (card: CardId) => void;
+  /** Offline only: computer players wait while a dialog is open or cards are dealt. */
+  setPaused?: (paused: boolean) => void;
+  /** Online with a turn timer: when the current turn runs out (this device's clock). */
+  turnDeadline?: number | null;
+  /** Online only: emoji reactions. */
+  reactions?: {
+    items: { id: number; seat: number; emoji: string }[];
+    choices: readonly string[];
+    send: (emoji: number) => void;
+  };
+  /** Leave the table. */
+  onLeave: () => void;
+  leaveWarning: string;
+  /** Shown above the table, e.g. "Reconnecting…". */
+  banner?: ReactNode;
+}
+
+export function TrickTable(props: TrickTableProps) {
+  const { model, names, me, holding, setPaused } = props;
+  const [showScores, setShowScores] = useState(false);
+  const [confirmLeave, setConfirmLeave] = useState(false);
+  const upright = useMediaQuery(PORTRAIT_PHONE_QUERY);
+  const n = model.players;
+
+  const {
+    deal,
+    animated: dealtWithAnimation,
+    skip: skipDeal,
+  } = useDeal({
+    key: model.dealKey,
+    fresh: model.freshDeal,
+    players: n,
+    dealer: model.dealer,
+    handCounts: model.handCounts,
+  });
+  const dealing = deal !== null;
+
+  useEffect(() => {
+    setPaused?.(showScores || confirmLeave || upright || dealing);
+  }, [setPaused, showScores, confirmLeave, upright, dealing]);
+
+  const secondsLeft = useSecondsLeft(props.turnDeadline ?? null);
+  useTableSounds(model, me, holding, dealing);
+  const sweep = useTrickSweep(model, holding, me ?? 0);
+
+  const roundFinished = (model.stage === 'roundOver' || model.stage === 'gameOver') && !holding;
+  const shownTrick = holding && model.lastTrick ? model.lastTrick.plays : model.trick;
+  const trickWinner = holding && model.lastTrick ? model.lastTrick.winner : null;
+  /** Seats are drawn relative to you, so you're always at the bottom. */
+  const bottom = me ?? 0;
+
+  let status = model.status;
+  if (dealing) status = 'Dealing the cards…';
+  else if (holding && model.lastTrick) {
+    const w = model.lastTrick.winner;
+    status = w === me ? 'You win the trick.' : `${names[w] ?? ''} wins the trick.`;
+  }
+
+  return (
+    <div className="page page-game">
+      <TopBar />
+      <RotateNotice />
+
+      <main className="game">
+        <div className="game-bar">
+          <span className="round-label">{model.roundLabel}</span>
+          <p className="game-status" role="status" aria-live="polite">
+            {status}
+            {secondsLeft !== null && model.turn === me && !dealing ? (
+              <span className={`status-timer${secondsLeft <= 5 ? ' status-timer-low' : ''}`}>
+                {' '}
+                {secondsLeft}s
+              </span>
+            ) : null}
+          </p>
+          <div className="game-actions">
+            {props.reactions ? <ReactionPicker reactions={props.reactions} /> : null}
+            <SoundToggle />
+            <button type="button" className="btn btn-quiet" onClick={() => setShowScores(true)}>
+              Scores
+            </button>
+            <button type="button" className="btn btn-quiet" onClick={() => setConfirmLeave(true)}>
+              Leave
+            </button>
+          </div>
+        </div>
+        {model.scoreStrip}
+        {props.banner}
+
+        <div className="felt" style={{ '--n': n } as CSSProperties}>
+          {names.map((name, seat) => {
+            const isTurn =
+              !dealing && model.turn === seat && (model.stage === 'bid' || model.stage === 'play');
+            const angle = seatAngle((seat - bottom + n) % n, n);
+            return (
+              <Seat
+                key={seat}
+                angle={angle}
+                name={name}
+                avatar={props.avatars[seat] ?? ''}
+                isYou={seat === me}
+                isDealer={model.dealer === seat}
+                isTurn={isTurn}
+                note={props.seatNotes?.[seat] ?? null}
+                secondsLeft={isTurn ? secondsLeft : null}
+                stats={model.seatStats(seat, isTurn)}
+                flag={dealing ? null : (model.seatFlag?.(seat) ?? null)}
+                extraClass={model.seatClass?.(seat) ?? ''}
+              />
+            );
+          })}
+
+          {props.reactions?.items.map((r) => (
+            <ReactionBubble key={r.id} emoji={r.emoji} position={(r.seat - bottom + n) % n} n={n} />
+          ))}
+
+          {sweep ? (
+            <div className="trick trick-sweep" key={sweep.key} aria-hidden="true">
+              {sweep.plays.map((play) => {
+                const from = seatAngle((play.seat - bottom + n) % n, n);
+                const to = seatAngle(sweep.winnerPosition, n);
+                const style = {
+                  '--cos': Math.cos(from),
+                  '--sin': Math.sin(from),
+                  '--to-cos': Math.cos(to),
+                  '--to-sin': Math.sin(to),
+                } as CSSProperties;
+                return (
+                  <div key={play.card} className="trick-card trick-card-sweep" style={style}>
+                    <PlayingCard card={parseCard(play.card)} />
+                  </div>
+                );
+              })}
+            </div>
+          ) : null}
+
+          <div className="trick" aria-label="Cards on the table">
+            {shownTrick.map((play) => {
+              const angle = seatAngle((play.seat - bottom + n) % n, n);
+              const style = { '--cos': Math.cos(angle), '--sin': Math.sin(angle) } as CSSProperties;
+              return (
+                <div
+                  key={play.card}
+                  className={`trick-card${play.seat === trickWinner ? ' trick-card-won' : ''}`}
+                  style={style}
+                >
+                  <PlayingCard card={parseCard(play.card)} />
+                </div>
+              );
+            })}
+          </div>
+
+          {!dealing ? model.bidPanel : null}
+
+          {deal ? (
+            <DealAnimation
+              key={deal.key}
+              deal={deal}
+              bottom={bottom}
+              seatAngle={seatAngle}
+              onSkip={skipDeal}
+            />
+          ) : null}
+        </div>
+
+        {me !== null ? (
+          <Hand
+            model={model}
+            me={me}
+            holding={holding}
+            deal={deal}
+            dealtWithAnimation={dealtWithAnimation}
+            onPlay={props.play}
+          />
+        ) : (
+          <p className="watching-note">You're watching this game.</p>
+        )}
+      </main>
+
+      {roundFinished ? model.roundResults : null}
+
+      {showScores ? (
+        <Modal title="Scores" onClose={() => setShowScores(false)}>
+          <h2>Scores</h2>
+          {model.scoreSheet}
+          <div className="modal-actions">
+            <button type="button" className="btn btn-primary" onClick={() => setShowScores(false)}>
+              Back to the table
+            </button>
+          </div>
+        </Modal>
+      ) : null}
+
+      {confirmLeave ? (
+        <Modal title="Leave the game?" onClose={() => setConfirmLeave(false)}>
+          <h2>Leave the game?</h2>
+          <p>{props.leaveWarning}</p>
+          <div className="modal-actions">
+            <button
+              type="button"
+              className="btn btn-quiet-dark"
+              onClick={() => setConfirmLeave(false)}
+            >
+              Keep playing
+            </button>
+            <button type="button" className="btn btn-primary" onClick={props.onLeave}>
+              Leave game
+            </button>
+          </div>
+        </Modal>
+      ) : null}
+    </div>
+  );
+}
+
+/* ---------- Seats ---------- */
+
+/** "Anwar (you)", or just "You" if no name was entered. */
+export function youLabel(name: string): string {
+  return name === 'You' ? 'You' : `${name} (you)`;
+}
+
+/**
+ * Seats go counter-clockwise from you at the bottom: the next player sits to your right.
+ * `position` is the seat counted from you. Angles are in screen coordinates
+ * (y points down), so 90° is the bottom.
+ */
+export function seatAngle(position: number, n: number): number {
+  return ((90 - (position * 360) / n) * Math.PI) / 180;
+}
+
+interface SeatProps {
+  angle: number;
+  name: string;
+  avatar: string;
+  isYou: boolean;
+  isDealer: boolean;
+  isTurn: boolean;
+  note: SeatNote;
+  secondsLeft: number | null;
+  stats: ReactNode;
+  flag: ReactNode;
+  extraClass: string;
+}
+
+function Seat(props: SeatProps) {
+  const { angle, name, avatar, isYou, isTurn, note, secondsLeft } = props;
+  const style = { '--cos': Math.cos(angle), '--sin': Math.sin(angle) } as CSSProperties;
+  const classes = ['seat', isTurn ? 'seat-turn' : '', isYou ? 'seat-you' : '', props.extraClass]
+    .filter(Boolean)
+    .join(' ');
+  return (
+    <div className={classes} style={style}>
+      {avatar ? <Avatar id={avatar} className="seat-avatar" /> : null}
+      <div className="seat-info">
+        <span className="seat-name">
+          {isYou ? youLabel(name) : name}
+          {props.isDealer ? (
+            <span className="dealer-chip" title="Dealer">
+              D
+            </span>
+          ) : null}
+          {note === 'bot' ? (
+            <span className="note-icon" title="Computer player" aria-label="Computer player">
+              <ComputerIcon />
+            </span>
+          ) : note === 'away' ? (
+            <span className="note-chip" title="Offline: the computer is playing for them">
+              <ComputerIcon />
+              Away
+            </span>
+          ) : null}
+          {secondsLeft !== null ? (
+            <span className={`timer-chip${secondsLeft <= 5 ? ' timer-chip-low' : ''}`}>
+              {secondsLeft}s
+            </span>
+          ) : null}
+        </span>
+        <span className="seat-stats">{props.stats}</span>
+        {props.flag}
+      </div>
+    </div>
+  );
+}
+
+/* ---------- Your hand ---------- */
+
+function Hand({
+  model,
+  me,
+  holding,
+  deal,
+  dealtWithAnimation,
+  onPlay,
+}: {
+  model: TrickTableModel;
+  me: number;
+  holding: boolean;
+  /** While cards are being dealt: your cards arrive face down, then turn over. */
+  deal: Deal | null;
+  /** This hand came in with the deal animation (so the quick fly-in is not repeated). */
+  dealtWithAnimation: boolean;
+  onPlay: (card: CardId) => void;
+}) {
+  const cards = sortHand(model.hand.map(parseCard));
+  const legal = new Set(model.legal);
+  const yourTurn = model.stage === 'play' && model.turn === me && !holding;
+  const count = cards.length;
+
+  return (
+    <div className="your-hand" style={{ '--count': Math.max(count, 1) } as CSSProperties}>
+      {/* A new key each deal re-mounts the cards, which replays the deal animation. */}
+      <ul
+        key={`deal-${model.dealKey}`}
+        className={`hand-row${deal ? ' hand-row-dealing' : dealtWithAnimation ? ' hand-row-dealt' : ''}`}
+        aria-label={`Your hand, ${count} cards`}
+      >
+        {cards.map((card, i) => {
+          const id = cardId(card);
+          if (deal) {
+            const style = {
+              '--i': i,
+              '--arrive': `${arrivalTime(deal, me, i)}ms`,
+              '--flip': `${deal.flipAt}ms`,
+            } as CSSProperties;
+            return (
+              <li key={id} className="hand-slot" style={style}>
+                <div className="deal-arrive">
+                  <div className="deal-turn">
+                    <div className="deal-turn-face">
+                      <PlayingCard card={card} />
+                    </div>
+                    <div className="deal-turn-back">
+                      <PlayingCard faceDown />
+                    </div>
+                  </div>
+                </div>
+              </li>
+            );
+          }
+          const playable = yourTurn && legal.has(id);
+          return (
+            <li key={id} className="hand-slot" style={{ '--i': i } as CSSProperties}>
+              <button
+                type="button"
+                className={`hand-btn${playable ? ' hand-btn-playable' : ''}${yourTurn && !playable ? ' hand-btn-dim' : ''}`}
+                disabled={!playable}
+                onClick={() => onPlay(id)}
+              >
+                <PlayingCard card={card} />
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+/* ---------- Turn timer, sounds, trick sweep ---------- */
+
+/** Whole seconds until `deadline` (this device's clock), updated a few times a second. */
+function useSecondsLeft(deadline: number | null): number | null {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (deadline === null) return;
+    const id = setInterval(() => setNow(Date.now()), 250);
+    return () => clearInterval(id);
+  }, [deadline]);
+  if (deadline === null) return null;
+  // `now` can be a moment old right after a new deadline arrives; never show more than 60s.
+  return Math.max(0, Math.ceil((deadline - Math.max(now, deadline - 60_000)) / 1000));
+}
+
+/** Plays sounds when things happen at the table. */
+function useTableSounds(
+  model: TrickTableModel,
+  me: number | null,
+  holding: boolean,
+  dealing: boolean,
+) {
+  const previous = useRef<{
+    dealKey: string;
+    played: number;
+    holding: boolean;
+    myTurn: boolean;
+    stage: TableStage;
+  } | null>(null);
+
+  useEffect(() => {
+    const myTurn =
+      me !== null &&
+      model.turn === me &&
+      !holding &&
+      !dealing &&
+      (model.stage === 'bid' || model.stage === 'play');
+    const p = previous.current;
+    if (!p || model.dealKey !== p.dealKey) {
+      // The deal animation makes its own sounds, one per card.
+      if (model.stage === 'bid' && !dealing) sound.deal(model.hand.length || 13);
+    } else if (model.playedCount > p.played) {
+      sound.card();
+    }
+    if (p && holding && !p.holding && model.lastTrick) sound.trick(model.lastTrick.winner === me);
+    if (myTurn && !p?.myTurn) sound.yourTurn();
+    if (p && model.stage === 'gameOver' && p.stage !== 'gameOver') {
+      if (model.youWon) sound.gameWon();
+      else sound.gameLost();
+    }
+    previous.current = {
+      dealKey: model.dealKey,
+      played: model.playedCount,
+      holding,
+      myTurn,
+      stage: model.stage,
+    };
+  }, [model, me, holding, dealing]);
+}
+
+interface Sweep {
+  key: number;
+  plays: readonly PlayedCard[];
+  winnerPosition: number;
+}
+
+let sweepCounter = 0;
+
+/** When a finished trick clears, its cards glide toward the player who won it. */
+function useTrickSweep(model: TrickTableModel, holding: boolean, bottom: number): Sweep | null {
+  const [prevHolding, setPrevHolding] = useState(holding);
+  const [sweep, setSweep] = useState<Sweep | null>(null);
+  // Adjusting state while rendering (instead of in an effect) is React's recommended
+  // way to respond to a prop change: https://react.dev/learn/you-might-not-need-an-effect
+  if (holding !== prevHolding) {
+    setPrevHolding(holding);
+    if (!holding && model.lastTrick) {
+      const n = model.players;
+      setSweep({
+        key: ++sweepCounter,
+        plays: model.lastTrick.plays,
+        winnerPosition: (model.lastTrick.winner - bottom + n) % n,
+      });
+    }
+  }
+  useEffect(() => {
+    if (!sweep) return;
+    const timer = setTimeout(() => setSweep(null), 480);
+    return () => clearTimeout(timer);
+  }, [sweep]);
+  return sweep;
+}
+
+/* ---------- Buttons in the game bar ---------- */
+
+function SoundToggle() {
+  const [on, setOn] = useSoundOn();
+  return (
+    <button
+      type="button"
+      className="btn btn-quiet btn-icon"
+      aria-pressed={on}
+      aria-label={on ? 'Sound on. Tap to mute.' : 'Sound off. Tap to unmute.'}
+      title={on ? 'Mute' : 'Unmute'}
+      onClick={() => setOn(!on)}
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M4 9h4l5-4v14l-5-4H4z" />
+        {on ? (
+          <path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" className="icon-stroke" />
+        ) : (
+          <path d="M16 9l6 6M22 9l-6 6" className="icon-stroke" />
+        )}
+      </svg>
+    </button>
+  );
+}
+
+function ReactionPicker({ reactions }: { reactions: NonNullable<TrickTableProps['reactions']> }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="reaction-picker">
+      <button
+        type="button"
+        className="btn btn-quiet btn-icon"
+        aria-expanded={open}
+        aria-label="Send a reaction"
+        onClick={() => setOpen(!open)}
+      >
+        <span aria-hidden="true">😊</span>
+      </button>
+      {open ? (
+        <div className="reaction-menu" role="menu">
+          {reactions.choices.map((emoji, i) => (
+            <button
+              key={emoji}
+              type="button"
+              role="menuitem"
+              className="reaction-choice"
+              onClick={() => {
+                reactions.send(i);
+                setOpen(false);
+              }}
+            >
+              {emoji}
+            </button>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function ReactionBubble({ emoji, position, n }: { emoji: string; position: number; n: number }) {
+  const angle = seatAngle(position, n);
+  const style = { '--cos': Math.cos(angle), '--sin': Math.sin(angle) } as CSSProperties;
+  return (
+    <span className="reaction-bubble" style={style} aria-hidden="true">
+      {emoji}
+    </span>
+  );
+}

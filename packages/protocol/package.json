@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@ace/call-bridge": "workspace:*",
-    "@ace/engine-core": "workspace:*"
+    "@ace/engine-core": "workspace:*",
+    "@ace/spades": "workspace:*"
   }
 }

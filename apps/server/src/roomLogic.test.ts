@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getPlayerView, makeConfig, chooseAction } from '@ace/call-bridge';
+import { getPlayerView, makeConfig, chooseAction, type CallBridgeState } from '@ace/call-bridge';
 import type { ClientMessage } from '@ace/protocol';
 import {
   TIMING,
@@ -53,7 +53,7 @@ function playUntil(
       continue;
     }
     if (room.holdUntil === null && humanId && room.members[humanId]?.connected) {
-      const action = chooseAction(getPlayerView(game, turn!))!;
+      const action = chooseAction(getPlayerView(game as CallBridgeState, turn!))!;
       room = send(room, humanId, { type: 'action', action }, now);
       continue;
     }
@@ -165,7 +165,7 @@ describe('starting and playing', () => {
     const turn = room.game!.turn!;
     const id = room.seats[turn];
     if (id) {
-      const action = chooseAction(getPlayerView(room.game!, turn))!;
+      const action = chooseAction(getPlayerView(room.game as CallBridgeState, turn))!;
       expect(() => send(room, id, { type: 'action', action }, now)).toThrow('Wait');
     }
     const after = tick(room, room.holdUntil! + 1).room;
@@ -238,7 +238,7 @@ describe('room options', () => {
     const remaining = viewFor(onTurn, id, now).turnRemainingMs!;
     expect(remaining).toBeGreaterThan(0);
     // The 20 seconds start once the cards have been dealt.
-    expect(remaining).toBeLessThanOrEqual(20_000 + dealTime(onTurn.game!));
+    expect(remaining).toBeLessThanOrEqual(20_000 + dealTime(onTurn, onTurn.game!));
     const before = tick(onTurn, now + remaining - 100).room;
     expect(before.game).toBe(onTurn.game);
     const after = tick(onTurn, now + remaining + 1).room;
@@ -266,7 +266,7 @@ describe('deal animation', () => {
     let room = createRoom('ACE777', HOST, T0);
     room = join(room, HOST, 'Anwar', T0);
     room = send(room, HOST, { type: 'start' });
-    const wait = dealTime(room.game!);
+    const wait = dealTime(room, room.game!);
     expect(wait).toBeGreaterThan(2000); // 52 cards
     const due = autoMoveDue(room);
     if (due) expect(due.at).toBe(T0 + wait + TIMING.botCall);
@@ -283,7 +283,7 @@ describe('deal animation', () => {
     );
     const next = send(over, HOST, { type: 'action', action: { type: 'continue' } }, now);
     expect(next.game!.round).toBe(2);
-    expect(next.lastActionAt).toBe(now + dealTime(next.game!));
+    expect(next.lastActionAt).toBe(now + dealTime(next, next.game!));
   });
 });
 

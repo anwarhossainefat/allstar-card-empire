@@ -1,8 +1,8 @@
-import type { CallBridgeConfig } from '@ace/call-bridge';
 import {
   DEFAULT_AVATAR,
   isHumanAvatar,
   randomPlayerId,
+  type GameConfig,
   type HumanAvatar,
   type RoomOptions,
 } from '@ace/protocol';
@@ -44,10 +44,8 @@ export function saveAvatar(avatar: HumanAvatar): void {
 }
 
 /** Creates an online room on the server and returns its code. */
-export async function createOnlineRoom(
-  config: CallBridgeConfig,
-  options: RoomOptions,
-): Promise<string> {
+/** Creates an online room for these rules (Call Bridge or Spades rules). */
+export async function createOnlineRoom(config: GameConfig, options: RoomOptions): Promise<string> {
   const res = await fetch('/api/rooms', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },

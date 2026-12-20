@@ -1,5 +1,4 @@
 import { useEffect, useState, type CSSProperties } from 'react';
-import type { CallBridgeView } from '@ace/call-bridge';
 import { DEAL_TIMING, dealTimeline } from '@ace/protocol';
 import { PlayingCard } from '../../cards/PlayingCard';
 import { useMediaQuery } from '../../ui/gameMode';
@@ -24,15 +23,26 @@ export function arrivalTime(deal: Deal, seat: number, k: number): number {
   return (k * deal.players + turn) * DEAL_TIMING.perCard + DEAL_TIMING.flight;
 }
 
+/** What the deal animation needs to know about the current hand. */
+export interface DealInfo {
+  /** Changes with every new deal (round number, plus redeals). */
+  key: string;
+  /** Nobody has called or bid yet: the cards were only just dealt. */
+  fresh: boolean;
+  players: number;
+  dealer: number;
+  /** Cards in each player's hand. */
+  handCounts: readonly number[];
+}
+
 /**
  * Starts a deal animation whenever a fresh hand is dealt (a new round or a redeal),
  * and ends it when the cards are in, or when the player taps to skip.
  * Rejoining a round that's already under way shows the cards straight away.
  */
-export function useDeal(view: CallBridgeView) {
+export function useDeal(info: DealInfo) {
   const reduced = useMediaQuery(REDUCED_MOTION);
-  const key = `${view.round}-${view.redeals.length}`;
-  const fresh = view.phase === 'calling' && view.calls.every((c) => c === null);
+  const { key, fresh } = info;
   const [seen, setSeen] = useState<string | null>(null);
   const [deal, setDeal] = useState<Deal | null>(null);
   /** The hand that was dealt with the animation (stays set after it ends). */
@@ -42,9 +52,9 @@ export function useDeal(view: CallBridgeView) {
   if (key !== seen) {
     setSeen(key);
     if (fresh && !reduced) {
-      const players = view.config.players;
-      const cards = view.handCounts.reduce((a, b) => a + b, 0);
-      setDeal({ key, first: (view.dealer + 1) % players, players, cards, ...dealTimeline(cards) });
+      const { players } = info;
+      const cards = info.handCounts.reduce((a, b) => a + b, 0);
+      setDeal({ key, first: (info.dealer + 1) % players, players, cards, ...dealTimeline(cards) });
       setAnimatedKey(key);
     } else {
       setDeal(null);

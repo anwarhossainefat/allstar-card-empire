@@ -22,10 +22,11 @@ import {
   saveName,
 } from '../../net/session';
 import { AvatarPicker } from '../../ui/AvatarPicker';
-import { Field, RulesForm, Segmented } from './RulesForm';
+import { Field, Segmented } from '../../ui/Form';
+import { RulesForm } from './RulesForm';
 import { describeRules } from './rulesText';
 import { enterGameMode } from '../../ui/gameMode';
-import './setup.css';
+import '../shared/setup.css';
 
 const SETTINGS_KEY = 'ace.callBridge.settings';
 const LEVEL_KEY = 'ace.callBridge.botLevel';

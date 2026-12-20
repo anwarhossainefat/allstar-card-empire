@@ -4,11 +4,11 @@
  * Routes:
  *   GET  /api/health             -> "is the server alive?"
  *   POST /api/rooms              -> create a room: { playerId, config, options } -> { code }
+ *                                   (the rules object says which game: Call Bridge or Spades)
  *   GET  /api/rooms/:code        -> does this room exist? -> { exists }
  *   GET  /api/rooms/:code/ws     -> WebSocket into the room
  *   everything else              -> the React website (static assets)
  */
-import { MAX_PLAYERS_IN_APP, MIN_PLAYERS } from '@ace/call-bridge';
 import {
   DEFAULT_ROOM_OPTIONS,
   PLAYER_ID_PATTERN,
@@ -17,6 +17,8 @@ import {
   parseOptions,
   randomRoomCode,
 } from '@ace/protocol';
+
+import { adapterFor } from './games';
 
 export { GameRoom } from './room';
 
@@ -48,9 +50,10 @@ async function createRoom(request: Request, env: Env): Promise<Response> {
   }
   const roomOptions = options === undefined ? DEFAULT_ROOM_OPTIONS : parseOptions(options);
   if (!roomOptions) return json({ ok: false, error: 'Invalid room options.' }, 400);
-  const { players } = parsed.config;
-  if (players < MIN_PLAYERS || players > MAX_PLAYERS_IN_APP) {
-    return json({ ok: false, error: 'Invalid table size.' }, 400);
+  try {
+    adapterFor(parsed.config).validate(parsed.config);
+  } catch {
+    return json({ ok: false, error: 'Invalid rules.' }, 400);
   }
 
   // Pick a free code. Collisions are rare (31^6 ≈ 887 million codes), but retry just in case.

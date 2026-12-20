@@ -180,7 +180,7 @@
 .trick-card {
   position: absolute;
   left: calc(50% + var(--trick-w) * 1.25 * var(--cos));
-  top: calc(50% + var(--trick-w) * 1.15 * var(--sin));
+  top: calc(50% + var(--trick-w) * var(--trick-dy, 1.15) * var(--sin));
   width: var(--trick-w);
   transform: translate(-50%, -50%);
   z-index: 2;
@@ -530,6 +530,8 @@
 
   .felt {
     --trick-w: clamp(36px, min(5.4vw, 12vh), 56px);
+    /* Short table: keep the top and bottom cards clear of the players' names. */
+    --trick-dy: 0.92;
     --seat-rx: 43%;
     min-height: 180px;
     border-radius: 40px;

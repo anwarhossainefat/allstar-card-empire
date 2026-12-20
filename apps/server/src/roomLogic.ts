@@ -8,32 +8,26 @@
  * Time is always passed in (`now`) instead of read from the clock, so tests can
  * fast-forward through bot moves and disconnect timeouts.
  */
-import { createRng, randomSeed, type Seat } from '@ace/engine-core';
-import {
-  MAX_PLAYERS_IN_APP,
-  MIN_PLAYERS,
-  applyAction,
-  chooseAction,
-  getPlayerView,
-  makeConfig,
-  setupCallBridge,
-  validateConfig,
-  type CallBridgeConfig,
-  type CallBridgeState,
-} from '@ace/call-bridge';
+import { createRng, randomSeed, shuffle, type Seat } from '@ace/engine-core';
+import { makeConfig } from '@ace/call-bridge';
 import {
   BOT_AVATARS,
   DEFAULT_AVATAR,
   DEFAULT_ROOM_OPTIONS,
   cleanNickname,
   dealTimeline,
+  kindOfConfig,
+  seatsFor,
   type ClientMessage,
+  type GameConfig,
+  type GameKind,
   type HumanAvatar,
   type RoomOptions,
   type RoomPhase,
   type RoomView,
   type SeatView,
 } from '@ace/protocol';
+import { ADAPTERS, type GameAdapter, type GameState } from './games';
 
 export const TIMING = {
   botCall: 800,
@@ -66,13 +60,15 @@ export interface RoomState {
   createdAt: number;
   /** Last time anything happened (used to clean up abandoned rooms). */
   lastActivity: number;
-  config: CallBridgeConfig;
+  /** Which game this room plays (rooms saved before Spades existed have none: Call Bridge). */
+  kind?: GameKind;
+  config: GameConfig;
   /** Player id per seat, or null for an empty seat (a computer player once the game starts). */
   seats: (string | null)[];
   /** Computer player names for empty seats, chosen when the game starts. */
   botNames: (string | null)[];
   members: Record<string, Member>;
-  game: CallBridgeState | null;
+  game: GameState | null;
   /** While set, a finished trick is on display and nobody may move. */
   holdUntil: number | null;
   /** When the last move happened (computer players wait a moment after it). */
@@ -88,19 +84,22 @@ export function createRoom(
   code: string,
   hostId: string,
   now: number,
-  config: CallBridgeConfig = makeConfig('bangladesh', 4, 5),
+  config: GameConfig = makeConfig('bangladesh', 4, 5),
   options: RoomOptions = DEFAULT_ROOM_OPTIONS,
 ): RoomState {
-  validateConfig(config);
+  const kind = kindOfConfig(config);
+  ADAPTERS[kind].validate(config);
+  const players = seatsFor(config);
   return {
     version: 1,
     code,
     hostId,
     createdAt: now,
     lastActivity: now,
+    kind,
     config,
-    seats: Array.from({ length: config.players }, () => null),
-    botNames: Array.from({ length: config.players }, () => null),
+    seats: Array.from({ length: players }, () => null),
+    botNames: Array.from({ length: players }, () => null),
     members: {},
     game: null,
     holdUntil: null,
@@ -111,22 +110,29 @@ export function createRoom(
 
 /** Fills in fields added after a room was saved (rooms are stored between visits). */
 export function upgradeRoom(stored: RoomState): RoomState {
-  return { ...stored, options: stored.options ?? DEFAULT_ROOM_OPTIONS };
+  return {
+    ...stored,
+    kind: stored.kind ?? 'call-bridge',
+    options: stored.options ?? DEFAULT_ROOM_OPTIONS,
+  };
+}
+
+/** The adapter for this room's game. */
+export function gameOf(room: RoomState): GameAdapter {
+  return ADAPTERS[room.kind ?? 'call-bridge'];
 }
 
 /* ---------- Helpers ---------- */
 
 export function phaseOf(room: RoomState): RoomPhase {
   if (!room.game) return 'lobby';
-  return room.game.phase === 'gameOver' ? 'finished' : 'playing';
+  return gameOf(room).over(room.game) ? 'finished' : 'playing';
 }
 
 export function seatOf(room: RoomState, playerId: string): Seat | null {
   const seat = room.seats.indexOf(playerId);
   return seat === -1 ? null : seat;
 }
-
-const completedTricks = (game: CallBridgeState) => game.tricksWon.reduce((a, b) => a + b, 0);
 
 function touch(room: RoomState, now: number): RoomState {
   return { ...room, lastActivity: now };
@@ -207,28 +213,47 @@ export function handleMessage(
       if (!isHost) throw new RoomError('Only the host can change the rules.');
       if (phase !== 'lobby') throw new RoomError('Rules can only change in the lobby.');
       const config = message.config;
-      if (config.players < MIN_PLAYERS || config.players > MAX_PLAYERS_IN_APP) {
-        throw new RoomError(`Tables have ${MIN_PLAYERS} to ${MAX_PLAYERS_IN_APP} seats.`);
+      if (kindOfConfig(config) !== gameOf(room).kind) {
+        throw new RoomError('Those rules are for a different game.');
       }
       try {
-        validateConfig(config);
+        gameOf(room).validate(config);
       } catch (err) {
         throw new RoomError((err as Error).message);
       }
+      const players = seatsFor(config);
       const seated = room.seats.filter((p): p is string => p !== null);
-      if (seated.length > config.players) {
+      if (seated.length > players) {
         throw new RoomError(
           `${seated.length} people are seated. Ask someone to leave before making the table smaller.`,
         );
       }
       // Keep everyone in their seat if it still exists; move the rest to free seats.
-      const seats: (string | null)[] = Array.from({ length: config.players }, (_, i) =>
+      const seats: (string | null)[] = Array.from({ length: players }, (_, i) =>
         i < room.seats.length ? (room.seats[i] ?? null) : null,
       );
-      for (const p of room.seats.slice(config.players)) {
+      for (const p of room.seats.slice(players)) {
         if (p !== null) seats[seats.indexOf(null)] = p;
       }
       return touch({ ...room, config, seats, botNames: seats.map(() => null) }, now);
+    }
+
+    case 'swapSeats': {
+      if (!isHost) throw new RoomError('Only the host can move players.');
+      if (phase !== 'lobby') throw new RoomError('Seats can only change in the lobby.');
+      const { a, b } = message;
+      const n = room.seats.length;
+      if (a < 0 || b < 0 || a >= n || b >= n) throw new RoomError('That seat does not exist.');
+      const seats = room.seats.slice();
+      [seats[a], seats[b]] = [seats[b] ?? null, seats[a] ?? null];
+      return touch({ ...room, seats }, now);
+    }
+
+    case 'shuffleSeats': {
+      if (!isHost) throw new RoomError('Only the host can shuffle the seats.');
+      if (phase !== 'lobby') throw new RoomError('Seats can only change in the lobby.');
+      const rng = createRng(seed());
+      return touch({ ...room, seats: shuffle(room.seats, rng) }, now);
     }
 
     case 'setOptions': {
@@ -254,15 +279,10 @@ export function handleMessage(
         p === null ? (available[next++] ?? `Bot ${next}`) : null,
       );
       const gameSeed = seed();
-      const firstDealer = createRng(`${gameSeed}/dealer`).int(room.config.players);
-      const game = setupCallBridge({
-        players: room.config.players,
-        config: room.config,
-        seed: gameSeed,
-        firstDealer,
-      });
+      const firstDealer = createRng(`${gameSeed}/dealer`).int(room.seats.length);
+      const game = gameOf(room).setup(room.config, gameSeed, firstDealer);
       return touch(
-        { ...room, botNames, game, holdUntil: null, lastActionAt: now + dealTime(game) },
+        { ...room, botNames, game, holdUntil: null, lastActionAt: now + dealTime(room, game) },
         now,
       );
     }
@@ -276,11 +296,13 @@ export function handleMessage(
         throw new RoomError('Wait for the trick to clear.');
       }
       const action = message.action;
-      if (action.type === 'end' && !isHost) throw new RoomError('Only the host can end the game.');
+      if (gameOf(room).hostOnly(action) && !isHost) {
+        throw new RoomError('Only the host can end the game.');
+      }
       // "Next round" may be pressed by any seated player; the engine allows it for any seat.
-      let nextGame: CallBridgeState;
+      let nextGame: GameState;
       try {
-        nextGame = applyAction(game, seat, action);
+        nextGame = gameOf(room).apply(game, seat, action);
       } catch (err) {
         throw new RoomError((err as Error).message);
       }
@@ -325,29 +347,23 @@ export function handleMessage(
 }
 
 /** Records a move: starts the trick display if a trick just finished. */
-function afterMove(
-  room: RoomState,
-  before: CallBridgeState,
-  after: CallBridgeState,
-  now: number,
-): RoomState {
-  const trickDone =
-    after.round === before.round && completedTricks(after) > completedTricks(before);
-  const newDeal =
-    after.phase === 'calling' &&
-    (after.round !== before.round || after.redeals.length !== before.redeals.length);
+function afterMove(room: RoomState, before: GameState, after: GameState, now: number): RoomState {
+  const game = gameOf(room);
+  const sameDeal = game.dealKey(after) === game.dealKey(before);
+  const trickDone = sameDeal && game.completedTricks(after) > game.completedTricks(before);
+  const newDeal = !sameDeal && game.stage(after) === 'bid';
   return {
     ...room,
     game: after,
     // After a new deal, everyone watches the cards being dealt before the first move.
-    lastActionAt: newDeal ? now + dealTime(after) : now,
+    lastActionAt: newDeal ? now + dealTime(room, after) : now,
     holdUntil: trickDone ? now + TIMING.trickHold : null,
   };
 }
 
 /** How long the deal animation takes for the cards in this round. */
-export function dealTime(game: CallBridgeState): number {
-  return dealTimeline(game.hands.reduce((sum, hand) => sum + hand.length, 0)).total;
+export function dealTime(room: RoomState, game: GameState): number {
+  return dealTimeline(gameOf(room).cardsDealt(game)).total;
 }
 
 /* ---------- Time passing: computer players, away players, host hand-over ---------- */
@@ -356,10 +372,11 @@ export function dealTime(game: CallBridgeState): number {
 export function autoMoveDue(room: RoomState): { seat: Seat; at: number } | null {
   const game = room.game;
   if (!game || room.holdUntil !== null) return null;
-  if (game.phase !== 'calling' && game.phase !== 'playing') return null;
-  const seat = game.turn;
+  const stage = gameOf(room).stage(game);
+  if (stage === null) return null;
+  const seat = gameOf(room).turn(game);
   if (seat === null) return null;
-  const delay = game.phase === 'calling' ? TIMING.botCall : TIMING.botPlay;
+  const delay = stage === 'bid' ? TIMING.botCall : TIMING.botPlay;
   const playerId = room.seats[seat];
   if (playerId === null || playerId === undefined) return { seat, at: room.lastActionAt + delay };
   const member = room.members[playerId];
@@ -419,10 +436,10 @@ export function tick(room: RoomState, now: number): { room: RoomState; changed: 
       // Empty seats play at the room's level; timed-out or away humans get Normal help.
       const isBot = room.seats[due.seat] === null;
       const level = isBot ? room.options.botLevel : 'normal';
-      const action = chooseAction(getPlayerView(room.game, due.seat), level);
+      const action = gameOf(room).choose(room.game, due.seat, level);
       if (!action) break;
       const before = room.game;
-      const after = applyAction(before, due.seat, action);
+      const after = gameOf(room).apply(before, due.seat, action);
       room = afterMove(room, before, after, due.at);
       changed = true;
       continue;
@@ -486,13 +503,12 @@ export function viewFor(room: RoomState, playerId: string | null, now: number): 
   return {
     code: room.code,
     phase: phaseOf(room),
-    config: room.config,
+    // The rules and your view of the game. Watchers see from seat -1, which has no hand.
+    ...gameOf(room).view(room.config, room.game, you ?? -1),
     you,
     isHost: playerId === room.hostId,
     seats,
     watching,
-    // Watchers get a view from seat -1, which has no hand.
-    game: room.game ? getPlayerView(room.game, you ?? -1) : null,
     holding: room.holdUntil !== null,
     options: room.options,
     turnRemainingMs: turnRemaining(room, now),
@@ -503,9 +519,10 @@ export function viewFor(room: RoomState, playerId: string | null, now: number): 
 function turnRemaining(room: RoomState, now: number): number | null {
   const limit = room.options.turnSeconds;
   const game = room.game;
-  if (limit === null || !game || room.holdUntil !== null || game.turn === null) return null;
-  if (game.phase !== 'calling' && game.phase !== 'playing') return null;
-  const playerId = room.seats[game.turn];
+  if (limit === null || !game || room.holdUntil !== null) return null;
+  const turn = gameOf(room).turn(game);
+  if (turn === null || gameOf(room).stage(game) === null) return null;
+  const playerId = room.seats[turn];
   if (!playerId || !room.members[playerId]?.connected) return null;
   return Math.max(0, room.lastActionAt + limit * 1000 - now);
 }

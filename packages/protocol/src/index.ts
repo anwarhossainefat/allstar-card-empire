@@ -12,6 +12,34 @@ import type {
   CallBridgeView,
 } from '@ace/call-bridge';
 import type { CardId } from '@ace/engine-core';
+import {
+  parseSpadesConfig,
+  type SpadesAction,
+  type SpadesConfig,
+  type SpadesView,
+} from '@ace/spades';
+
+/* ---------- Games ---------- */
+
+export type GameKind = 'call-bridge' | 'spades';
+export const GAME_KINDS: readonly GameKind[] = ['call-bridge', 'spades'];
+export const GAME_NAMES: Readonly<Record<GameKind, string>> = {
+  'call-bridge': 'Call Bridge',
+  spades: 'Spades',
+};
+
+export type GameConfig = CallBridgeConfig | SpadesConfig;
+export type GameAction = CallBridgeAction | SpadesAction;
+
+/** Which game a (validated) rules object belongs to. Call Bridge rules name a table size. */
+export function kindOfConfig(config: GameConfig): GameKind {
+  return 'players' in config ? 'call-bridge' : 'spades';
+}
+
+/** Seats at the table for these rules. */
+export function seatsFor(config: GameConfig): number {
+  return 'players' in config ? config.players : 4;
+}
 
 /* ---------- Browser -> room ---------- */
 
@@ -20,16 +48,20 @@ export type ClientMessage =
   | { type: 'hello'; playerId: string; name: string; avatar: HumanAvatar }
   /** Lobby: move to an empty seat. */
   | { type: 'sit'; seat: number }
-  /** Lobby, host only: change the rules or table size. */
-  | { type: 'setConfig'; config: CallBridgeConfig }
+  /** Lobby, host only: change the rules or table size (rules of the room's own game). */
+  | { type: 'setConfig'; config: GameConfig }
+  /** Lobby, host only: swap the people in two seats (in Spades this picks the teams). */
+  | { type: 'swapSeats'; a: number; b: number }
+  /** Lobby, host only: mix up who sits where (random teams). */
+  | { type: 'shuffleSeats' }
   /** Lobby, host only: turn timer and computer player strength. */
   | { type: 'setOptions'; options: RoomOptions }
   /** In game: a quick emoji reaction (index into REACTIONS). */
   | { type: 'react'; emoji: number }
   /** Lobby, host only: start the game (empty seats get computer players). */
   | { type: 'start' }
-  /** In game: call, play a card, next round, or end an open-ended game. */
-  | { type: 'action'; action: CallBridgeAction }
+  /** In game: call or bid, play a card, next round, or end an open-ended game. */
+  | { type: 'action'; action: GameAction }
   /** After the game, host only: everyone back to the lobby. */
   | { type: 'rematch' }
   /** Leave the room for good (a computer player takes your seat mid-game). */
@@ -124,19 +156,23 @@ export interface SeatView {
 
 export type RoomPhase = 'lobby' | 'playing' | 'finished';
 
+/** The rules and your view of the game, for whichever game the room plays. */
+export type RoomGame =
+  | { kind: 'call-bridge'; config: CallBridgeConfig; game: CallBridgeView | null }
+  | { kind: 'spades'; config: SpadesConfig; game: SpadesView | null };
+
 /** Everything one person in the room may see. Never contains other players' ids or cards. */
-export interface RoomView {
+export type RoomView = RoomViewBase & RoomGame;
+
+export interface RoomViewBase {
   code: string;
   phase: RoomPhase;
-  config: CallBridgeConfig;
   /** Your seat, or null if you're watching. */
   you: number | null;
   isHost: boolean;
   seats: SeatView[];
   /** People in the room without a seat. */
   watching: number;
-  /** Your view of the game (null in the lobby). */
-  game: CallBridgeView | null;
   /** A finished trick is being shown; the next move waits for it. */
   holding: boolean;
   options: RoomOptions;
@@ -209,6 +245,12 @@ const CONFIG_BOOLEANS = [
   'redealLowCalls',
 ] as const;
 
+/** Rules for any game: Call Bridge rules (they have a table size) or Spades rules. */
+export function parseGameConfig(v: unknown): GameConfig | null {
+  if (isObject(v) && 'players' in v) return parseConfig(v);
+  return parseSpadesConfig(v);
+}
+
 function parseConfig(v: unknown): CallBridgeConfig | null {
   if (!isObject(v)) return null;
   if (!isInt(v.players)) return null;
@@ -231,11 +273,13 @@ function parseConfig(v: unknown): CallBridgeConfig | null {
   };
 }
 
-function parseAction(v: unknown): CallBridgeAction | null {
+function parseAction(v: unknown): GameAction | null {
   if (!isObject(v)) return null;
   switch (v.type) {
     case 'call':
       return isInt(v.value) ? { type: 'call', value: v.value } : null;
+    case 'bid':
+      return isInt(v.value) ? { type: 'bid', value: v.value } : null;
     case 'play':
       return typeof v.card === 'string' && /^[2-9TJQKA][SHDC]$/.test(v.card)
         ? { type: 'play', card: v.card as CardId }
@@ -285,9 +329,13 @@ export function parseClientMessage(raw: string): ClientMessage | null {
     case 'sit':
       return isInt(data.seat) ? { type: 'sit', seat: data.seat } : null;
     case 'setConfig': {
-      const config = parseConfig(data.config);
+      const config = parseGameConfig(data.config);
       return config ? { type: 'setConfig', config } : null;
     }
+    case 'swapSeats':
+      return isInt(data.a) && isInt(data.b) ? { type: 'swapSeats', a: data.a, b: data.b } : null;
+    case 'shuffleSeats':
+      return { type: 'shuffleSeats' };
     case 'setOptions': {
       const options = parseOptions(data.options);
       return options ? { type: 'setOptions', options } : null;

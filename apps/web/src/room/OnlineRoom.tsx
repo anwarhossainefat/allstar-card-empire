@@ -1,7 +1,9 @@
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import { BOT_LEVELS, BOT_LEVEL_NAMES, PRESET_NAMES, detectPreset } from '@ace/call-bridge';
+import { SPADES_RULES_LINES, SpadesTable, type SpadesController } from '../games/spades';
 import {
   BOT_AVATARS,
+  GAME_NAMES,
   REACTIONS,
   ROOM_CODE_PATTERN,
   TURN_TIMER_OPTIONS,
@@ -9,18 +11,19 @@ import {
   type ClientMessage,
   type RoomView,
 } from '@ace/protocol';
-import { navigate } from '../../router';
-import { getSavedAvatar, getSavedName, inviteLink, saveAvatar, saveName } from '../../net/session';
-import { Avatar, ComputerIcon } from '../../ui/Avatar';
-import { AvatarPicker } from '../../ui/AvatarPicker';
-import { useOnlineRoom, type ConnectionStatus, type Reaction } from '../../net/useOnlineRoom';
-import { TopBar } from '../../ui/TopBar';
-import { enterGameMode, exitGameMode } from '../../ui/gameMode';
-import { Field, RulesForm, Segmented } from './RulesForm';
-import { describeRules } from './rulesText';
-import { CallBridgeTable, type TableController } from './Table';
-import './setup.css';
-import './lobby.css';
+import { navigate } from '../router';
+import { getSavedAvatar, getSavedName, inviteLink, saveAvatar, saveName } from '../net/session';
+import { Avatar, ComputerIcon } from '../ui/Avatar';
+import { AvatarPicker } from '../ui/AvatarPicker';
+import { useOnlineRoom, type ConnectionStatus, type Reaction } from '../net/useOnlineRoom';
+import { TopBar } from '../ui/TopBar';
+import { Field, Segmented } from '../ui/Form';
+import { enterGameMode, exitGameMode } from '../ui/gameMode';
+import { RulesForm } from '../games/call-bridge/RulesForm';
+import { describeRules } from '../games/call-bridge/rulesText';
+import { CallBridgeTable, type TableController } from '../games/call-bridge/Table';
+import '../games/shared/setup.css';
+import '../games/shared/lobby.css';
 
 /** The page at #/room/CODE: asks for a name if needed, then the lobby or the table. */
 export function OnlineRoom({ code }: { code: string }) {
@@ -131,7 +134,7 @@ function Lobby({ room, status, send, onLeave }: RoomProps) {
     navigator
       .share({
         title: 'Allstar Card Empire',
-        text: `Join my Call Bridge table: ${room.code}`,
+        text: `Join my ${GAME_NAMES[room.kind]} table: ${room.code}`,
         url: link,
       })
       .catch(() => {});
@@ -151,7 +154,9 @@ function Lobby({ room, status, send, onLeave }: RoomProps) {
       </TopBar>
 
       <main className="setup lobby">
-        <h1>Room {room.code}</h1>
+        <h1>
+          {GAME_NAMES[room.kind]}: room {room.code}
+        </h1>
         <ConnectionBanner status={status} />
 
         <div className="setup-grid">
@@ -175,56 +180,7 @@ function Lobby({ room, status, send, onLeave }: RoomProps) {
               </p>
             </section>
 
-            <section aria-labelledby="seats-title">
-              <h2 id="seats-title">Seats</h2>
-              <ol className="lobby-seats">
-                {room.seats.map((seat, i) => (
-                  <li
-                    key={i}
-                    className={i === room.you ? 'lobby-seat lobby-seat-you' : 'lobby-seat'}
-                  >
-                    <span className="lobby-seat-number">{i + 1}</span>
-                    <Avatar
-                      id={seat.avatar ?? BOT_AVATARS[room.options.botLevel]}
-                      className={
-                        seat.kind === 'human' ? 'lobby-avatar' : 'lobby-avatar lobby-avatar-bot'
-                      }
-                    />
-                    {seat.kind === 'human' ? (
-                      <span className="lobby-seat-name">
-                        {seat.name}
-                        {i === room.you ? ' (you)' : ''}
-                        {seat.host ? <span className="lobby-chip">Host</span> : null}
-                        {!seat.connected ? <span className="lobby-offline">offline</span> : null}
-                      </span>
-                    ) : (
-                      <span className="lobby-seat-empty">
-                        <ComputerIcon /> Empty: a computer player will sit here
-                      </span>
-                    )}
-                    {seat.kind === 'empty' ? (
-                      <button
-                        type="button"
-                        className="btn btn-quiet lobby-sit"
-                        onClick={() => send({ type: 'sit', seat: i })}
-                      >
-                        {room.you === null ? 'Sit here' : 'Move here'}
-                      </button>
-                    ) : null}
-                  </li>
-                ))}
-              </ol>
-              {room.watching > 0 ? (
-                <p className="lobby-watching">
-                  {room.watching} {room.watching === 1 ? 'person is' : 'people are'} watching.
-                </p>
-              ) : null}
-              {room.you === null ? (
-                <p className="lobby-watching">
-                  The table is full, so you're watching. Ask the host for a bigger table to play.
-                </p>
-              ) : null}
-            </section>
+            <LobbySeats room={room} send={send} />
 
             <section aria-labelledby="options-title" className="lobby-options">
               <h2 id="options-title">Room options</h2>
@@ -293,26 +249,169 @@ function Lobby({ room, status, send, onLeave }: RoomProps) {
             </div>
           </div>
 
-          <section className="setup-panel" aria-labelledby="lobby-rules-title">
-            <h2 id="lobby-rules-title">
-              {room.isHost ? 'Rules' : `Rules: ${PRESET_NAMES[detectPreset(room.config)]}`}
-            </h2>
-            {room.isHost ? (
-              <RulesForm
-                config={room.config}
-                onChange={(config) => send({ type: 'setConfig', config })}
-              />
-            ) : (
-              <ul className="rules-list rules-list-dark">
-                {describeRules(room.config).map((line) => (
-                  <li key={line}>{line}</li>
-                ))}
-              </ul>
-            )}
-          </section>
+          <LobbyRules room={room} send={send} />
         </div>
       </main>
     </div>
+  );
+}
+
+/* ---------- Lobby seats: sit down, or (host) move people and shuffle ---------- */
+
+function LobbySeats({ room, send }: Pick<RoomProps, 'room' | 'send'>) {
+  /** Host only: the seat being moved, waiting for a destination. */
+  const [moving, setMoving] = useState<number | null>(null);
+  const teams = room.kind === 'spades';
+  const occupied = room.seats.filter((s) => s.kind === 'human').length;
+
+  const choose = (i: number) => {
+    if (moving === null) return;
+    if (moving !== i) send({ type: 'swapSeats', a: moving, b: i });
+    setMoving(null);
+  };
+
+  return (
+    <section aria-labelledby="seats-title">
+      <h2 id="seats-title">{teams ? 'Seats and teams' : 'Seats'}</h2>
+      {teams ? (
+        <p className="lobby-team-note">
+          Partners sit opposite: <span className="team-tag team-tag-0">Team 1</span> is seats 1 and
+          3, <span className="team-tag team-tag-1">Team 2</span> is seats 2 and 4.
+          {room.isHost ? ' Use Move to put people together.' : ''}
+        </p>
+      ) : null}
+      <ol className="lobby-seats">
+        {room.seats.map((seat, i) => {
+          const classes = ['lobby-seat'];
+          if (i === room.you) classes.push('lobby-seat-you');
+          if (moving === i) classes.push('lobby-seat-moving');
+          if (teams) classes.push(`lobby-seat-team-${i % 2}`);
+          return (
+            <li key={i} className={classes.join(' ')}>
+              <span className="lobby-seat-number">{i + 1}</span>
+              <Avatar
+                id={seat.avatar ?? BOT_AVATARS[room.options.botLevel]}
+                className={seat.kind === 'human' ? 'lobby-avatar' : 'lobby-avatar lobby-avatar-bot'}
+              />
+              {seat.kind === 'human' ? (
+                <span className="lobby-seat-name">
+                  {seat.name}
+                  {i === room.you ? ' (you)' : ''}
+                  {seat.host ? <span className="lobby-chip">Host</span> : null}
+                  {!seat.connected ? <span className="lobby-offline">offline</span> : null}
+                </span>
+              ) : (
+                <span className="lobby-seat-empty">
+                  <ComputerIcon /> Empty: a computer player will sit here
+                </span>
+              )}
+              {teams ? (
+                <span className={`team-tag team-tag-${i % 2}`}>Team {(i % 2) + 1}</span>
+              ) : null}
+              {room.isHost && moving !== null ? (
+                moving === i ? (
+                  <button
+                    type="button"
+                    className="btn btn-quiet lobby-sit"
+                    onClick={() => setMoving(null)}
+                  >
+                    Cancel
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn btn-primary lobby-sit"
+                    onClick={() => choose(i)}
+                  >
+                    {seat.kind === 'human' ? 'Swap here' : 'Move here'}
+                  </button>
+                )
+              ) : room.isHost && seat.kind === 'human' ? (
+                <button
+                  type="button"
+                  className="btn btn-quiet lobby-sit"
+                  onClick={() => setMoving(i)}
+                >
+                  Move
+                </button>
+              ) : seat.kind === 'empty' ? (
+                <button
+                  type="button"
+                  className="btn btn-quiet lobby-sit"
+                  onClick={() => send({ type: 'sit', seat: i })}
+                >
+                  {room.you === null ? 'Sit here' : 'Move here'}
+                </button>
+              ) : null}
+            </li>
+          );
+        })}
+      </ol>
+      {room.isHost && moving !== null ? (
+        <p className="lobby-watching" role="status">
+          Choose where {room.seats[moving]?.name ?? 'they'} should sit.
+        </p>
+      ) : null}
+      {room.isHost && occupied >= 2 ? (
+        <button
+          type="button"
+          className="btn btn-outline-light lobby-shuffle"
+          onClick={() => {
+            setMoving(null);
+            send({ type: 'shuffleSeats' });
+          }}
+        >
+          {teams ? 'Shuffle teams' : 'Shuffle seats'}
+        </button>
+      ) : null}
+      {room.watching > 0 ? (
+        <p className="lobby-watching">
+          {room.watching} {room.watching === 1 ? 'person is' : 'people are'} watching.
+        </p>
+      ) : null}
+      {room.you === null ? (
+        <p className="lobby-watching">
+          The table is full, so you're watching.
+          {room.kind === 'call-bridge' ? ' Ask the host for a bigger table to play.' : ''}
+        </p>
+      ) : null}
+    </section>
+  );
+}
+
+/* ---------- Lobby rules: each game shows its own ---------- */
+
+function LobbyRules({ room, send }: Pick<RoomProps, 'room' | 'send'>) {
+  if (room.kind === 'spades') {
+    return (
+      <section className="setup-panel" aria-labelledby="lobby-rules-title">
+        <h2 id="lobby-rules-title">Spades rules</h2>
+        <ul className="rules-list rules-list-dark">
+          {SPADES_RULES_LINES(room.config).map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+      </section>
+    );
+  }
+  return (
+    <section className="setup-panel" aria-labelledby="lobby-rules-title">
+      <h2 id="lobby-rules-title">
+        {room.isHost ? 'Rules' : `Rules: ${PRESET_NAMES[detectPreset(room.config)]}`}
+      </h2>
+      {room.isHost ? (
+        <RulesForm
+          config={room.config}
+          onChange={(config) => send({ type: 'setConfig', config })}
+        />
+      ) : (
+        <ul className="rules-list rules-list-dark">
+          {describeRules(room.config).map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 
@@ -326,19 +425,16 @@ function OnlineTable({
   reactions,
   turnDeadline,
 }: RoomProps & { reactions: Reaction[]; turnDeadline: number | null }) {
-  const game = room.game;
-  if (!game) return null;
   const action = (a: Extract<ClientMessage, { type: 'action' }>['action']) =>
     send({ type: 'action', action: a });
+  const host = room.seats.find((s) => s.host)?.name ?? 'the host';
 
-  const controller: TableController = {
-    view: game,
+  const shared = {
     names: room.seats.map((s) => s.name ?? 'Empty seat'),
     avatars: room.seats.map((s) => s.avatar ?? BOT_AVATARS[room.options.botLevel]),
     me: room.you,
     holding: room.holding,
     seatNotes: room.seats.map((s) => (s.kind === 'bot' ? 'bot' : s.away ? 'away' : null)),
-    canEnd: room.isHost,
     turnDeadline,
     reactions:
       room.you === null
@@ -346,49 +442,80 @@ function OnlineTable({
         : {
             items: reactions,
             choices: REACTIONS,
-            send: (emoji) => send({ type: 'react', emoji }),
+            send: (emoji: number) => send({ type: 'react', emoji }),
           },
-    call: (value) => action({ type: 'call', value }),
-    play: (card) => action({ type: 'play', card }),
+    play: (card: Parameters<TableController['play']>[0]) => action({ type: 'play', card }),
     nextRound: () => action({ type: 'continue' }),
-    endGame: () => action({ type: 'end' }),
+  } as const;
+
+  const tableProps = {
+    banner: <ConnectionBanner status={status} />,
+    onLeave,
+    leaveWarning:
+      'A computer player will take over your seat. You can come back with the invite link.',
+    gameOverActions: (
+      <OnlineGameOverActions isHost={room.isHost} host={host} send={send} onLeave={onLeave} />
+    ),
   };
 
-  const host = room.seats.find((s) => s.host)?.name ?? 'the host';
+  if (room.kind === 'spades') {
+    if (!room.game) return null;
+    const controller: SpadesController = {
+      ...shared,
+      view: room.game,
+      bid: (value) => action({ type: 'bid', value }),
+    };
+    return <SpadesTable controller={controller} {...tableProps} />;
+  }
 
+  if (!room.game) return null;
+  const controller: TableController = {
+    ...shared,
+    view: room.game,
+    canEnd: room.isHost,
+    call: (value) => action({ type: 'call', value }),
+    endGame: () => action({ type: 'end' }),
+  };
+  return <CallBridgeTable controller={controller} {...tableProps} />;
+}
+
+function OnlineGameOverActions({
+  isHost,
+  host,
+  send,
+  onLeave,
+}: {
+  isHost: boolean;
+  host: string;
+  send: (message: ClientMessage) => void;
+  onLeave: () => void;
+}): ReactNode {
+  if (isHost) {
+    return (
+      <>
+        <button type="button" className="btn btn-quiet-dark" onClick={onLeave}>
+          Leave room
+        </button>
+        <button
+          type="button"
+          className="btn btn-primary"
+          onClick={() => {
+            exitGameMode();
+            send({ type: 'rematch' });
+          }}
+        >
+          Back to the lobby
+        </button>
+      </>
+    );
+  }
   return (
-    <CallBridgeTable
-      controller={controller}
-      banner={<ConnectionBanner status={status} />}
-      onLeave={onLeave}
-      leaveWarning="A computer player will take over your seat. You can come back with the invite link."
-      gameOverActions={
-        room.isHost ? (
-          <>
-            <button type="button" className="btn btn-quiet-dark" onClick={onLeave}>
-              Leave room
-            </button>
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => {
-                exitGameMode();
-                send({ type: 'rematch' });
-              }}
-            >
-              Back to the lobby
-            </button>
-          </>
-        ) : (
-          <>
-            <p className="modal-wait">Waiting for {host} to set up the next game.</p>
-            <button type="button" className="btn btn-quiet-dark" onClick={onLeave}>
-              Leave room
-            </button>
-          </>
-        )
-      }
-    />
+    <>
+      <p className="modal-wait">Waiting for {host} to set up the next game.</p>
+      <button type="button" className="btn btn-quiet-dark" onClick={onLeave}>
+        Leave room
+      </button>
+    </>
   );
 }
 
@@ -407,7 +534,7 @@ function JoinForm({ code, onJoin }: { code: string; onJoin: (name: string) => vo
       <TopBar />
       <main className="setup join">
         <h1>Join room {code}</h1>
-        <p className="setup-lede">You've been invited to a game of Call Bridge.</p>
+        <p className="setup-lede">You've been invited to a card game. Pick a name and a picture.</p>
         <form className="join-form" onSubmit={submit}>
           <label className="name-field" htmlFor="join-name">
             Your name

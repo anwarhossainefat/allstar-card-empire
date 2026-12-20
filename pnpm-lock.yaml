@@ -221,6 +221,9 @@ importers:
       '@ace/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
+      '@ace/spades':
+        specifier: workspace:*
+        version: link:../../packages/games/spades
     devDependencies:
       wrangler:
         specifier: ^4.175.0
@@ -237,6 +240,9 @@ importers:
       '@ace/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
+      '@ace/spades':
+        specifier: workspace:*
+        version: link:../../packages/games/spades
       '@fontsource-variable/bodoni-moda':
         specifier: ^5.3.1
         version: 5.3.1
@@ -271,6 +277,12 @@ importers:
         specifier: workspace:*
         version: link:../../engine-core
 
+  packages/games/spades:
+    dependencies:
+      '@ace/engine-core':
+        specifier: workspace:*
+        version: link:../../engine-core
+
   packages/protocol:
     dependencies:
       '@ace/call-bridge':
@@ -279,6 +291,9 @@ importers:
       '@ace/engine-core':
         specifier: workspace:*
         version: link:../engine-core
+      '@ace/spades':
+        specifier: workspace:*
+        version: link:../games/spades
 
 packages:
 

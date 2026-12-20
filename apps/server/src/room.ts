@@ -1,6 +1,10 @@
 import { DurableObject } from 'cloudflare:workers';
-import type { CallBridgeConfig } from '@ace/call-bridge';
-import { parseClientMessage, type RoomOptions, type ServerMessage } from '@ace/protocol';
+import {
+  parseClientMessage,
+  type GameConfig,
+  type RoomOptions,
+  type ServerMessage,
+} from '@ace/protocol';
 import {
   RoomError,
   createRoom,
@@ -55,7 +59,7 @@ export class GameRoom extends DurableObject<Env> {
   async init(
     code: string,
     hostId: string,
-    config: CallBridgeConfig,
+    config: GameConfig,
     options: RoomOptions,
   ): Promise<boolean> {
     if (this.room) return false;

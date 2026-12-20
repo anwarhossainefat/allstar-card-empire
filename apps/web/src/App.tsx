@@ -3,7 +3,8 @@ import type { BotLevel, CallBridgeConfig } from '@ace/call-bridge';
 import { Home } from './Home';
 import { CallBridgeSetup } from './games/call-bridge/Setup';
 import { LocalGame } from './games/call-bridge/LocalGame';
-import { OnlineRoom } from './games/call-bridge/OnlineRoom';
+import { OnlineRoom } from './room/OnlineRoom';
+import { SpadesLocalGame, SpadesSetup, type SpadesSession } from './games/spades';
 import { Redirect, navigate, useRoute } from './router';
 
 export interface GameSession {
@@ -17,6 +18,29 @@ export interface GameSession {
 export function App() {
   const route = useRoute();
   const [session, setSession] = useState<GameSession | null>(null);
+  const [spades, setSpades] = useState<SpadesSession | null>(null);
+
+  if (route === '/spades/play') {
+    if (!spades) return <Redirect to="/spades" />;
+    return (
+      <SpadesLocalGame
+        key={spades.id}
+        session={spades}
+        onPlayAgain={() => setSpades({ ...spades, id: spades.id + 1 })}
+      />
+    );
+  }
+
+  if (route === '/spades') {
+    return (
+      <SpadesSetup
+        onStart={(config, playerName, botLevel) => {
+          setSpades({ config, playerName, botLevel, id: Date.now() });
+          navigate('/spades/play');
+        }}
+      />
+    );
+  }
 
   if (route === '/call-bridge/play') {
     // Refreshing the page loses the in-memory game; go back to setup.
