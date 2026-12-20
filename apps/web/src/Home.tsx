@@ -30,7 +30,8 @@ const GAMES = [
     name: '29',
     rules: 'Win the bid, pick a hidden trump. Jacks and nines rule the table.',
     players: '4 players, 2 teams',
-    status: 'Planned',
+    status: 'Play now',
+    href: '#/29',
   },
   {
     name: 'Judgement',

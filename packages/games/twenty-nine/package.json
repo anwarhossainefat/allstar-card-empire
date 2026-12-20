@@ -1,0 +1,17 @@
+{
+  "name": "@ace/twenty-nine",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Twenty-Nine (29): rules engine and computer players.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@ace/engine-core": "workspace:*"
+  }
+}

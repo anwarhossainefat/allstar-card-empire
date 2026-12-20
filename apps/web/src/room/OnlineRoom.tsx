@@ -2,6 +2,11 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import { BOT_LEVELS, BOT_LEVEL_NAMES, PRESET_NAMES, detectPreset } from '@ace/call-bridge';
 import { SPADES_RULES_LINES, SpadesTable, type SpadesController } from '../games/spades';
 import {
+  TWENTY_NINE_RULES_LINES,
+  TwentyNineTable,
+  type TwentyNineController,
+} from '../games/twenty-nine';
+import {
   HEARTS_RULES_LINES,
   HeartsRulesForm,
   HeartsTable,
@@ -267,7 +272,7 @@ function Lobby({ room, status, send, onLeave }: RoomProps) {
 function LobbySeats({ room, send }: Pick<RoomProps, 'room' | 'send'>) {
   /** Host only: the seat being moved, waiting for a destination. */
   const [moving, setMoving] = useState<number | null>(null);
-  const teams = room.kind === 'spades';
+  const teams = room.kind === 'spades' || room.kind === 'twenty-nine';
   const occupied = room.seats.filter((s) => s.kind === 'human').length;
 
   const choose = (i: number) => {
@@ -378,7 +383,9 @@ function LobbySeats({ room, send }: Pick<RoomProps, 'room' | 'send'>) {
       {room.you === null ? (
         <p className="lobby-watching">
           The table is full, so you're watching.
-          {room.kind !== 'spades' ? ' Ask the host for a bigger table to play.' : ''}
+          {room.kind === 'call-bridge' || room.kind === 'hearts'
+            ? ' Ask the host for a bigger table to play.'
+            : ''}
         </p>
       ) : null}
     </section>
@@ -400,6 +407,18 @@ function LobbyRules({ room, send }: Pick<RoomProps, 'room' | 'send'>) {
         ) : null}
         <ul className={`rules-list rules-list-dark${room.isHost ? ' lobby-rules-summary' : ''}`}>
           {HEARTS_RULES_LINES(room.config).map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+      </section>
+    );
+  }
+  if (room.kind === 'twenty-nine') {
+    return (
+      <section className="setup-panel" aria-labelledby="lobby-rules-title">
+        <h2 id="lobby-rules-title">29 rules: Bangladeshi</h2>
+        <ul className="rules-list rules-list-dark">
+          {TWENTY_NINE_RULES_LINES(room.config).map((line) => (
             <li key={line}>{line}</li>
           ))}
         </ul>
@@ -490,6 +509,12 @@ function OnlineTable({
       pass: (cards) => action({ type: 'pass', cards }),
     };
     return <HeartsTable controller={controller} {...tableProps} />;
+  }
+
+  if (room.kind === 'twenty-nine') {
+    if (!room.game) return null;
+    const controller: TwentyNineController = { ...shared, view: room.game, send: action };
+    return <TwentyNineTable controller={controller} {...tableProps} />;
   }
 
   if (room.kind === 'spades') {

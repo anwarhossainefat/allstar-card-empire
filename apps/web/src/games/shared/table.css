@@ -41,6 +41,10 @@
   font-size: 1.0625rem;
 }
 
+.game-actions .btn {
+  white-space: nowrap;
+}
+
 .game-actions {
   display: flex;
   justify-content: flex-end;
@@ -444,6 +448,19 @@
     left: calc(50% + var(--seat-rx) * var(--cos));
     top: calc(50% + var(--seat-ry) * var(--sin) - 40px);
   }
+}
+
+/* ---------- Buttons above your hand (29: Ask for trump, Marriage) ---------- */
+
+.hand-actions {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  z-index: 8;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
 }
 
 /* ---------- Last trick ---------- */
@@ -1086,6 +1103,12 @@
   .round-crown-burst {
     width: 84px;
     height: 84px;
+  }
+
+  .hand-actions {
+    right: 6px;
+    bottom: 6px;
+    gap: 5px;
   }
 
   .last-trick {

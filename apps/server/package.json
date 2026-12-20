@@ -19,6 +19,7 @@
     "@ace/engine-core": "workspace:*",
     "@ace/protocol": "workspace:*",
     "@ace/hearts": "workspace:*",
-    "@ace/spades": "workspace:*"
+    "@ace/spades": "workspace:*",
+    "@ace/twenty-nine": "workspace:*"
   }
 }

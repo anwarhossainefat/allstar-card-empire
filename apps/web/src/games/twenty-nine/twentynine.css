@@ -1,0 +1,463 @@
+/* 29: bidding, the hidden trump, decisions, and the red and black six score. */
+
+/* ---------- Team strip: your team | bid and trump | opponents ---------- */
+
+.tn-strip {
+  grid-template-columns: 1fr auto 1fr;
+  align-items: stretch;
+}
+
+.tn-team {
+  grid-row: 1;
+  grid-column: 1;
+}
+
+.tn-team-right {
+  grid-column: 3;
+}
+
+.tn-contract {
+  grid-row: 1;
+  grid-column: 2;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 12px;
+  border-radius: 8px;
+  background: rgb(20 4 9 / 0.55);
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+
+.tn-marker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tn-marker .playing-card {
+  width: 26px;
+  height: auto;
+  border-radius: 3px;
+}
+
+/* The bidder sees their own trump card, dimmed: it's still hidden from everyone else. */
+.tn-peek {
+  opacity: 0.75;
+}
+
+.tn-marker-label {
+  font-weight: 700;
+}
+
+/* ---------- Six tracker ---------- */
+
+.six {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.six-pips {
+  display: grid;
+  grid-template-columns: repeat(2, 7px);
+  grid-template-rows: repeat(3, 7px);
+  gap: 3px;
+  padding: 4px 5px;
+  border-radius: 4px;
+  background: #fbf6ea;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.4);
+}
+
+.six-pip {
+  border-radius: 50%;
+  background: rgb(0 0 0 / 0.1);
+}
+
+.six-red .six-pip-on {
+  background: #c8202f;
+}
+
+.six-black .six-pip-on {
+  background: #16131c;
+}
+
+.six-value {
+  min-width: 2ch;
+  font-family: var(--font-display);
+  font-size: 1.375rem;
+  color: var(--team-color, inherit);
+}
+
+/* ---------- Seat chips ---------- */
+
+.tn-chip {
+  display: inline-block;
+  margin: 2px 2px 0 0;
+  padding: 0 7px;
+  border-radius: 9px;
+  background: rgb(255 255 255 / 0.16);
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.tn-chip-gold {
+  background: var(--brass);
+  color: var(--felt-deep);
+}
+
+/* ---------- Panels in the middle ---------- */
+
+.tn-bid-grid {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.tn-row {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.tn-wide {
+  flex: 1;
+}
+
+.tn-ditto {
+  background: #f6e3b4;
+  border-color: var(--brass-deep);
+}
+
+.tn-suits {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+/* Suit colours match the deck: spades black, hearts red, diamonds blue, clubs green. */
+.tn-suit {
+  height: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 0 8px;
+  font-size: 1.75rem;
+  line-height: 1;
+}
+
+.tn-suit small {
+  font-family: var(--font-body);
+  font-size: 0.75rem;
+  color: var(--ink-soft);
+}
+
+.tn-suit-S {
+  color: #16131c;
+  border-color: #16131c;
+}
+
+.tn-suit-H {
+  color: #c8202f;
+  border-color: #c8202f;
+}
+
+.tn-suit-D {
+  color: #2a5fb0;
+  border-color: #2a5fb0;
+}
+
+.tn-suit-C {
+  color: #2e8a4a;
+  border-color: #2e8a4a;
+}
+
+.tn-seventh {
+  height: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 100%;
+  margin-top: 8px;
+  padding: 6px 8px;
+  font-size: 1.0625rem;
+  white-space: nowrap;
+}
+
+.tn-seventh span {
+  font-family: var(--font-body);
+  font-weight: 400;
+  font-size: 0.75rem;
+  color: var(--ink-soft);
+  white-space: normal;
+}
+
+.tn-question {
+  width: min(88%, 340px);
+}
+
+.tn-question .tn-row .btn {
+  flex: 1;
+}
+
+.tn-wait {
+  width: min(80%, 280px);
+  padding: 10px 14px;
+}
+
+.tn-wait p {
+  margin: 0;
+}
+
+/* ---------- Buttons above your hand ---------- */
+
+.hand-action {
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.45);
+}
+
+.marriage-btn {
+  background: #f6e3b4;
+  color: var(--felt-deep);
+  font-weight: 700;
+}
+
+/* ---------- Trump shown: the card turns over in the middle ---------- */
+
+.tn-reveal {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 12;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform: translate(-50%, -50%);
+  cursor: pointer;
+  animation: tn-reveal-out 2.4s ease both;
+}
+
+.tn-reveal-card {
+  position: relative;
+  width: 96px;
+  aspect-ratio: 330 / 461;
+  perspective: 600px;
+}
+
+.tn-reveal-back,
+.tn-reveal-face {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  animation: tn-flip 700ms 300ms ease-in-out both;
+}
+
+.tn-reveal-face {
+  animation-name: tn-flip-face;
+}
+
+.tn-reveal-card .playing-card {
+  width: 100%;
+  height: auto;
+  border-radius: 6%;
+  box-shadow: 0 0 22px 6px rgb(240 201 122 / 0.65);
+}
+
+.tn-reveal p {
+  margin: 10px 0 0;
+  padding: 2px 12px;
+  border-radius: 999px;
+  background: rgb(20 4 9 / 0.75);
+  color: #fbe3a0;
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  white-space: nowrap;
+}
+
+@keyframes tn-flip {
+  from {
+    transform: rotateY(0deg);
+  }
+  to {
+    transform: rotateY(180deg);
+  }
+}
+
+@keyframes tn-flip-face {
+  from {
+    transform: rotateY(-180deg);
+  }
+  to {
+    transform: rotateY(0deg);
+  }
+}
+
+@keyframes tn-reveal-out {
+  0% {
+    opacity: 0;
+    scale: 0.7;
+  }
+  10%,
+  85% {
+    opacity: 1;
+    scale: 1;
+  }
+  100% {
+    opacity: 0;
+    scale: 0.9;
+  }
+}
+
+/* ---------- Suit names in their deck colours ---------- */
+
+.tn-suit-label-H > span {
+  color: #c8202f;
+}
+
+.tn-suit-label-D > span {
+  color: #2a5fb0;
+}
+
+.tn-suit-label-C > span {
+  color: #2e8a4a;
+}
+
+/* On the dark felt, black spades and dark colours need lifting. */
+.tn-reveal .tn-suit-label > span {
+  filter: brightness(1.6);
+}
+
+.tn-reveal .tn-suit-label-S > span {
+  color: #fbe3a0;
+}
+
+/* ---------- End of round ---------- */
+
+.tn-result th,
+.tn-result td {
+  text-align: left;
+}
+
+.tn-stakes {
+  min-height: 0;
+  margin: 6px 0 0;
+  font-size: 0.875rem;
+}
+
+.tn-totals {
+  display: flex;
+  justify-content: center;
+  gap: 24px;
+  margin: 12px 0 4px;
+}
+
+.tn-total {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tn-total strong,
+.tn-total .six-value {
+  color: var(--ink);
+}
+
+.tn-sheet td {
+  text-align: right;
+}
+
+.tn-sheet td:nth-child(2),
+.tn-sheet td:nth-child(3) {
+  text-align: left;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tn-reveal,
+  .tn-reveal-back,
+  .tn-reveal-face {
+    animation-duration: 1ms;
+  }
+
+  .tn-reveal {
+    animation: tn-reveal-out 1.6s linear both;
+  }
+}
+
+/* ---------- Phones in landscape ---------- */
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .tn-contract {
+    padding: 2px 8px;
+    font-size: 0.75rem;
+    gap: 6px;
+  }
+
+  .tn-marker .playing-card {
+    width: 18px;
+  }
+
+  .six-pips {
+    grid-template-columns: repeat(2, 5px);
+    grid-template-rows: repeat(3, 5px);
+    gap: 2px;
+    padding: 3px 4px;
+  }
+
+  .six-value {
+    font-size: 1rem;
+  }
+
+  /* All the numbers in one row, so the panel stays clear of your seat. */
+  .tn-bid-grid {
+    grid-template-columns: repeat(auto-fit, minmax(28px, 1fr));
+    gap: 4px;
+  }
+
+  .tn-bid-grid .call-btn {
+    height: 32px;
+    font-size: 0.9375rem;
+  }
+
+  .tn-bid-panel h2,
+  .tn-trump-panel h2,
+  .tn-question h2 {
+    font-size: 1.125rem;
+  }
+
+  .tn-row {
+    margin-top: 6px;
+  }
+
+  .tn-seventh {
+    margin-top: 6px;
+    padding: 3px 8px;
+    font-size: 0.9375rem;
+  }
+
+  /* On a phone the button speaks for itself; the status line explains it. */
+  .tn-seventh span {
+    display: none;
+  }
+
+  .tn-suit {
+    flex-direction: row;
+    justify-content: center;
+    gap: 6px;
+    font-size: 1.25rem;
+    padding: 0;
+    height: 34px;
+  }
+
+  .tn-suit small {
+    font-size: 0.6875rem;
+  }
+
+  .tn-reveal-card {
+    width: 62px;
+  }
+
+  .tn-reveal p {
+    font-size: 1rem;
+  }
+}

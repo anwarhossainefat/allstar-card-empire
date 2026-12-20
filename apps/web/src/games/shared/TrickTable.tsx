@@ -91,6 +91,13 @@ export interface TrickTableModel {
   picking?: { selected: readonly CardId[]; toggle: (card: CardId) => void };
   /** Cards to mark in your hand (e.g. the ones you were just passed). */
   marked?: readonly CardId[];
+  /**
+   * When only part of a hand is dealt (29: four cards, then four more), the cards each
+   * player gets now, and which of your cards are the new ones.
+   */
+  partialDeal?: { perPlayer: number; yours: readonly CardId[] } | null;
+  /** Buttons just above your hand (29: Ask for trump, Marriage). */
+  handActions?: ReactNode;
   /** A special sound for the card just played: a trump cut, the Q♠, hearts broken. */
   cue?: PlayCue | null;
   /** Seats that won the game: they get a crown. */
@@ -151,6 +158,7 @@ export function TrickTable(props: TrickTableProps) {
     players: n,
     dealer: model.dealer,
     handCounts: model.handCounts,
+    cardsNow: model.partialDeal ? model.partialDeal.perPlayer * n : undefined,
   });
   const dealing = deal !== null;
 
@@ -343,6 +351,10 @@ export function TrickTable(props: TrickTableProps) {
               seatAngle={seatAngle}
               onSkip={skipDeal}
             />
+          ) : null}
+
+          {model.handActions && !dealing ? (
+            <div className="hand-actions">{model.handActions}</div>
           ) : null}
         </div>
 
@@ -565,10 +577,11 @@ function Hand({
       >
         {cards.map((card, i) => {
           const id = cardId(card);
-          if (deal) {
+          const fresh = model.partialDeal ? model.partialDeal.yours.indexOf(id) : i;
+          if (deal && fresh >= 0) {
             const style = {
               '--i': i,
-              '--arrive': `${arrivalTime(deal, me, i)}ms`,
+              '--arrive': `${arrivalTime(deal, me, fresh)}ms`,
               '--flip': `${deal.flipAt}ms`,
             } as CSSProperties;
             return (

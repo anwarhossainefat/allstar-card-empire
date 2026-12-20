@@ -33,6 +33,8 @@ export interface DealInfo {
   dealer: number;
   /** Cards in each player's hand. */
   handCounts: readonly number[];
+  /** Cards dealt now, when only part of a hand is dealt (29 deals four, then four more). */
+  cardsNow?: number;
 }
 
 /**
@@ -53,7 +55,7 @@ export function useDeal(info: DealInfo) {
     setSeen(key);
     if (fresh && !reduced) {
       const { players } = info;
-      const cards = info.handCounts.reduce((a, b) => a + b, 0);
+      const cards = info.cardsNow ?? info.handCounts.reduce((a, b) => a + b, 0);
       setDeal({ key, first: (info.dealer + 1) % players, players, cards, ...dealTimeline(cards) });
       setAnimatedKey(key);
     } else {

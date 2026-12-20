@@ -5,6 +5,7 @@ import { CallBridgeSetup } from './games/call-bridge/Setup';
 import { LocalGame } from './games/call-bridge/LocalGame';
 import { OnlineRoom } from './room/OnlineRoom';
 import { SpadesLocalGame, SpadesSetup, type SpadesSession } from './games/spades';
+import { TwentyNineLocalGame, TwentyNineSetup, type TwentyNineSession } from './games/twenty-nine';
 import { HeartsLocalGame, HeartsSetup, type HeartsSession } from './games/hearts';
 import { Redirect, navigate, useRoute } from './router';
 
@@ -20,7 +21,30 @@ export function App() {
   const route = useRoute();
   const [session, setSession] = useState<GameSession | null>(null);
   const [spades, setSpades] = useState<SpadesSession | null>(null);
+  const [twentyNine, setTwentyNine] = useState<TwentyNineSession | null>(null);
   const [hearts, setHearts] = useState<HeartsSession | null>(null);
+
+  if (route === '/29/play') {
+    if (!twentyNine) return <Redirect to="/29" />;
+    return (
+      <TwentyNineLocalGame
+        key={twentyNine.id}
+        session={twentyNine}
+        onPlayAgain={() => setTwentyNine({ ...twentyNine, id: twentyNine.id + 1 })}
+      />
+    );
+  }
+
+  if (route === '/29') {
+    return (
+      <TwentyNineSetup
+        onStart={(config, playerName, botLevel) => {
+          setTwentyNine({ config, playerName, botLevel, id: Date.now() });
+          navigate('/29/play');
+        }}
+      />
+    );
+  }
 
   if (route === '/hearts/play') {
     if (!hearts) return <Redirect to="/hearts" />;

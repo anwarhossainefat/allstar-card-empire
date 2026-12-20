@@ -1,3 +1,4 @@
+import { BANGLADESHI_CONFIG } from '@ace/twenty-nine';
 import { describe, expect, it } from 'vitest';
 import { makeConfig } from '@ace/call-bridge';
 import {
@@ -128,5 +129,36 @@ describe('Hearts messages', () => {
     expect(kindOfConfig(config as never)).toBe('hearts');
     const bad = { ...config, passCycle: 'across' };
     expect(parseClientMessage(JSON.stringify({ type: 'setConfig', config: bad }))).toBe(null);
+  });
+});
+
+describe('29 messages', () => {
+  it('accepts 29 actions and rules', () => {
+    for (const action of [
+      { type: 'pass' },
+      { type: 'ditto' },
+      { type: 'trump', suit: 'H' },
+      { type: 'seventh' },
+      { type: 'decide', yes: true },
+      { type: 'ask' },
+      { type: 'marriage' },
+    ]) {
+      expect(parseClientMessage(JSON.stringify({ type: 'action', action }))).toEqual({
+        type: 'action',
+        action,
+      });
+    }
+    expect(
+      parseClientMessage(JSON.stringify({ type: 'action', action: { type: 'trump', suit: 'X' } })),
+    ).toBe(null);
+    expect(
+      parseClientMessage(JSON.stringify({ type: 'action', action: { type: 'decide', yes: 'y' } })),
+    ).toBe(null);
+    const config = { ...BANGLADESHI_CONFIG };
+    expect(parseClientMessage(JSON.stringify({ type: 'setConfig', config }))).toEqual({
+      type: 'setConfig',
+      config,
+    });
+    expect(kindOfConfig(config)).toBe('twenty-nine');
   });
 });

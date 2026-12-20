@@ -346,6 +346,9 @@ export function handleMessage(
   }
 }
 
+const sameSeats = (a: readonly number[], b: readonly number[]) =>
+  a.length === b.length && a.every((seat, i) => seat === b[i]);
+
 /** Records a move: starts the trick display if a trick just finished. */
 function afterMove(room: RoomState, before: GameState, after: GameState, now: number): RoomState {
   const game = gameOf(room);
@@ -354,12 +357,27 @@ function afterMove(room: RoomState, before: GameState, after: GameState, now: nu
   const newDeal = !sameDeal && game.stage(after) !== null;
   // While everyone chooses cards to pass, the clock keeps running from the start of
   // passing: one player passing doesn't give the others more time.
-  const stillPassing = sameDeal && game.stage(before) === 'pass' && game.stage(after) === 'pass';
+  const stillPassing =
+    sameDeal &&
+    game.stage(before) === 'pass' &&
+    game.stage(after) === 'pass' &&
+    game.windowKey?.(before) === game.windowKey?.(after);
+  // Moves that don't change whose turn it is (asking for trump, claiming a marriage)
+  // don't restart the clock either.
+  const sameTurn =
+    sameDeal &&
+    game.stage(before) === game.stage(after) &&
+    game.completedTricks(before) === game.completedTricks(after) &&
+    sameSeats(game.waiting(before), game.waiting(after));
   return {
     ...room,
     game: after,
     // After a new deal, everyone watches the cards being dealt before the first move.
-    lastActionAt: newDeal ? now + dealTime(room, after) : stillPassing ? room.lastActionAt : now,
+    lastActionAt: newDeal
+      ? now + dealTime(room, after)
+      : stillPassing || sameTurn
+        ? room.lastActionAt
+        : now,
     holdUntil: trickDone ? now + TIMING.trickHold : null,
   };
 }

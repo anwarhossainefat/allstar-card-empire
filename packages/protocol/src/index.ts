@@ -13,6 +13,12 @@ import type {
 } from '@ace/call-bridge';
 import type { CardId } from '@ace/engine-core';
 import {
+  parseTwentyNineConfig,
+  type TwentyNineAction,
+  type TwentyNineConfig,
+  type TwentyNineView,
+} from '@ace/twenty-nine';
+import {
   parseHeartsConfig,
   type HeartsAction,
   type HeartsConfig,
@@ -27,22 +33,25 @@ import {
 
 /* ---------- Games ---------- */
 
-export type GameKind = 'call-bridge' | 'spades' | 'hearts';
-export const GAME_KINDS: readonly GameKind[] = ['call-bridge', 'spades', 'hearts'];
+export type GameKind = 'call-bridge' | 'spades' | 'hearts' | 'twenty-nine';
+export const GAME_KINDS: readonly GameKind[] = ['call-bridge', 'spades', 'hearts', 'twenty-nine'];
 export const GAME_NAMES: Readonly<Record<GameKind, string>> = {
   'call-bridge': 'Call Bridge',
   spades: 'Spades',
   hearts: 'Hearts',
+  'twenty-nine': '29',
 };
 
-export type GameConfig = CallBridgeConfig | SpadesConfig | HeartsConfig;
-export type GameAction = CallBridgeAction | SpadesAction | HeartsAction;
+export type GameConfig = CallBridgeConfig | SpadesConfig | HeartsConfig | TwentyNineConfig;
+export type GameAction = CallBridgeAction | SpadesAction | HeartsAction | TwentyNineAction;
 
 /**
- * Which game a (validated) rules object belongs to: Hearts rules say how cards are
- * passed, Call Bridge rules name a table size, and Spades rules do neither.
+ * Which game a (validated) rules object belongs to: 29 rules name a bidding style,
+ * Hearts rules say how cards are passed, Call Bridge rules name a table size, and
+ * Spades rules do none of these.
  */
 export function kindOfConfig(config: GameConfig): GameKind {
+  if ('bidding' in config) return 'twenty-nine';
   if ('passCycle' in config) return 'hearts';
   return 'players' in config ? 'call-bridge' : 'spades';
 }
@@ -171,7 +180,8 @@ export type RoomPhase = 'lobby' | 'playing' | 'finished';
 export type RoomGame =
   | { kind: 'call-bridge'; config: CallBridgeConfig; game: CallBridgeView | null }
   | { kind: 'spades'; config: SpadesConfig; game: SpadesView | null }
-  | { kind: 'hearts'; config: HeartsConfig; game: HeartsView | null };
+  | { kind: 'hearts'; config: HeartsConfig; game: HeartsView | null }
+  | { kind: 'twenty-nine'; config: TwentyNineConfig; game: TwentyNineView | null };
 
 /** Everything one person in the room may see. Never contains other players' ids or cards. */
 export type RoomView = RoomViewBase & RoomGame;
@@ -259,6 +269,7 @@ const CONFIG_BOOLEANS = [
 
 /** Rules for any game: Hearts rules (they say how cards are passed), Call Bridge rules (they have a table size) or Spades rules. */
 export function parseGameConfig(v: unknown): GameConfig | null {
+  if (isObject(v) && 'bidding' in v) return parseTwentyNineConfig(v);
   if (isObject(v) && 'passCycle' in v) return parseHeartsConfig(v);
   if (isObject(v) && 'players' in v) return parseConfig(v);
   return parseSpadesConfig(v);
@@ -298,11 +309,27 @@ function parseAction(v: unknown): GameAction | null {
         ? { type: 'play', card: v.card as CardId }
         : null;
     case 'pass':
+      // 29: a plain pass in the bidding. Hearts: the cards to pass.
+      if (!('cards' in v)) return { type: 'pass' };
       return Array.isArray(v.cards) &&
         v.cards.length <= 3 &&
         v.cards.every((c) => typeof c === 'string' && /^[2-9TJQKA][SHDC]$/.test(c))
         ? { type: 'pass', cards: v.cards as CardId[] }
         : null;
+    case 'ditto':
+      return { type: 'ditto' };
+    case 'trump':
+      return v.suit === 'S' || v.suit === 'H' || v.suit === 'D' || v.suit === 'C'
+        ? { type: 'trump', suit: v.suit }
+        : null;
+    case 'seventh':
+      return { type: 'seventh' };
+    case 'decide':
+      return typeof v.yes === 'boolean' ? { type: 'decide', yes: v.yes } : null;
+    case 'ask':
+      return { type: 'ask' };
+    case 'marriage':
+      return { type: 'marriage' };
     case 'continue':
       return { type: 'continue' };
     case 'end':

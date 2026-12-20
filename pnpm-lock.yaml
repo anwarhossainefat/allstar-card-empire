@@ -227,6 +227,9 @@ importers:
       '@ace/spades':
         specifier: workspace:*
         version: link:../../packages/games/spades
+      '@ace/twenty-nine':
+        specifier: workspace:*
+        version: link:../../packages/games/twenty-nine
     devDependencies:
       wrangler:
         specifier: ^4.175.0
@@ -249,6 +252,9 @@ importers:
       '@ace/spades':
         specifier: workspace:*
         version: link:../../packages/games/spades
+      '@ace/twenty-nine':
+        specifier: workspace:*
+        version: link:../../packages/games/twenty-nine
       '@fontsource-variable/bodoni-moda':
         specifier: ^5.3.1
         version: 5.3.1
@@ -295,6 +301,12 @@ importers:
         specifier: workspace:*
         version: link:../../engine-core
 
+  packages/games/twenty-nine:
+    dependencies:
+      '@ace/engine-core':
+        specifier: workspace:*
+        version: link:../../engine-core
+
   packages/protocol:
     dependencies:
       '@ace/call-bridge':
@@ -309,6 +321,9 @@ importers:
       '@ace/spades':
         specifier: workspace:*
         version: link:../games/spades
+      '@ace/twenty-nine':
+        specifier: workspace:*
+        version: link:../games/twenty-nine
 
 packages:
 

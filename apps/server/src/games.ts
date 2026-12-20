@@ -6,6 +6,7 @@ import type { Seat } from '@ace/engine-core';
 import * as cb from '@ace/call-bridge';
 import * as ht from '@ace/hearts';
 import * as sp from '@ace/spades';
+import * as tn from '@ace/twenty-nine';
 import {
   kindOfConfig,
   type GameAction,
@@ -14,7 +15,7 @@ import {
   type RoomGame,
 } from '@ace/protocol';
 
-export type GameState = cb.CallBridgeState | sp.SpadesState | ht.HeartsState;
+export type GameState = cb.CallBridgeState | sp.SpadesState | ht.HeartsState | tn.TwentyNineState;
 
 /** Lets a room drive a game: set it up, apply moves, show views, play for empty seats. */
 export interface GameAdapter {
@@ -33,6 +34,11 @@ export interface GameAdapter {
    * 'play' while playing cards, null between rounds.
    */
   stage(state: GameState): 'bid' | 'pass' | 'play' | null;
+  /**
+   * Which question is open while several players decide at once (29 has several in a
+   * row). A new question restarts the shared clock. Undefined for games with one.
+   */
+  windowKey?(state: GameState): string;
   over(state: GameState): boolean;
   /** Identifies one deal: changes with every new round or redeal. */
   dealKey(state: GameState): string;
@@ -156,10 +162,44 @@ const hearts: GameAdapter = {
   hostOnly: () => false,
 };
 
+const twentyNine: GameAdapter = {
+  kind: 'twenty-nine',
+  validate: (config) => tn.validateTwentyNineConfig(config as tn.TwentyNineConfig),
+  setup: (config, seed, firstDealer) =>
+    tn.setupTwentyNine({ config: config as tn.TwentyNineConfig, seed, firstDealer }),
+  apply: (state, seat, action) =>
+    tn.applyAction(state as tn.TwentyNineState, seat, action as tn.TwentyNineAction),
+  view: (config, state, seat) => ({
+    kind: 'twenty-nine',
+    config: config as tn.TwentyNineConfig,
+    game: state ? tn.getPlayerView(state as tn.TwentyNineState, seat) : null,
+  }),
+  choose: (state, seat, level) =>
+    tn.chooseAction(tn.getPlayerView(state as tn.TwentyNineState, seat), level),
+  waiting: (state) => tn.waitingSeats(state as tn.TwentyNineState),
+  stage: (state) => {
+    const phase = (state as tn.TwentyNineState).phase;
+    if (phase === 'deciding') return 'pass';
+    if (phase === 'bidding' || phase === 'trump') return 'bid';
+    return phase === 'playing' ? 'play' : null;
+  },
+  windowKey: (state) => (state as tn.TwentyNineState).window?.kind ?? '',
+  over: (state) => (state as tn.TwentyNineState).phase === 'gameOver',
+  // Each half of the deal is a deal of its own (for the animation and the wait after it).
+  dealKey: (state) => {
+    const s = state as tn.TwentyNineState;
+    return `${s.round}:${s.part}`;
+  },
+  cardsDealt: () => 16,
+  completedTricks: (state) => (state as tn.TwentyNineState).tricks.length,
+  hostOnly: () => false,
+};
+
 export const ADAPTERS: Readonly<Record<GameKind, GameAdapter>> = {
   'call-bridge': callBridge,
   spades,
   hearts,
+  'twenty-nine': twentyNine,
 };
 
 export function adapterFor(config: GameConfig): GameAdapter {
