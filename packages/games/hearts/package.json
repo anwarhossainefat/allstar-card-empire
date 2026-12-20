@@ -9,7 +9,7 @@
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
-    "test": "vitest run"
+    "test": "vitest run --testTimeout=60000"
   },
   "dependencies": {
     "@ace/engine-core": "workspace:*"

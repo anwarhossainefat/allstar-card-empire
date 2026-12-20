@@ -55,7 +55,7 @@ describe('AI levels', () => {
     }
   });
 
-  it('Hard scores more than Normal, and Easy less (fixed seeds, so this never flakes)', () => {
+  it('Hard scores more than Normal, and Easy less (fixed seeds, so the result never changes)', () => {
     const preset = 'bangladesh';
     const easy = seatZeroAverage('easy', preset, 40);
     const normal = seatZeroAverage('normal', preset, 40);
