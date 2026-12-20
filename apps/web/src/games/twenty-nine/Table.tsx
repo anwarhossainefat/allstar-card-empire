@@ -139,6 +139,21 @@ export function TwentyNineTable({
     couldMarry.current = view.canMarriage;
   }, [view.canMarriage]);
 
+  // The bidder, unable to follow, about to throw a trump without showing it: check first.
+  const [pendingTrump, setPendingTrump] = useState<CardId | null>(null);
+  const play = (card: CardId) => {
+    const risky =
+      me !== null &&
+      view.seat === view.bidder &&
+      !view.trumpShown &&
+      view.canAsk &&
+      view.trick.length > 0 &&
+      view.trump !== null &&
+      card.charAt(1) === view.trump;
+    if (risky) setPendingTrump(card);
+    else send({ type: 'play', card });
+  };
+
   const needToDecide =
     me !== null &&
     view.phase === 'deciding' &&
@@ -232,21 +247,63 @@ export function TwentyNineTable({
   };
 
   return (
-    <TrickTable
-      model={model}
-      names={names}
-      avatars={controller.avatars}
-      me={me}
-      holding={controller.holding}
-      seatNotes={controller.seatNotes}
-      play={(card: CardId) => send({ type: 'play', card })}
-      setPaused={controller.setPaused}
-      turnDeadline={controller.turnDeadline}
-      reactions={controller.reactions}
-      onLeave={onLeave}
-      leaveWarning={leaveWarning}
-      banner={banner}
-    />
+    <>
+      <TrickTable
+        model={model}
+        names={names}
+        avatars={controller.avatars}
+        me={me}
+        holding={controller.holding}
+        seatNotes={controller.seatNotes}
+        play={play}
+        setPaused={controller.setPaused}
+        turnDeadline={controller.turnDeadline}
+        reactions={controller.reactions}
+        onLeave={onLeave}
+        leaveWarning={leaveWarning}
+        banner={banner}
+      />
+      {pendingTrump && view.trump ? (
+        <Modal title="Throw your trump without showing it?" onClose={() => setPendingTrump(null)}>
+          <h2>That’s your trump</h2>
+          <p>
+            The {cardLabel(pendingTrump)} is a trump ({SUIT_SYMBOL[view.trump]}), but trump is still
+            hidden. Thrown now without showing, it counts as an ordinary card and can’t win this
+            trick.
+          </p>
+          <div className="modal-actions tn-warn-actions">
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => {
+                send({ type: 'ask' });
+                send({ type: 'play', card: pendingTrump });
+                setPendingTrump(null);
+              }}
+            >
+              Show trump and play it
+            </button>
+            <button
+              type="button"
+              className="btn btn-quiet-dark"
+              onClick={() => {
+                send({ type: 'play', card: pendingTrump });
+                setPendingTrump(null);
+              }}
+            >
+              Throw it without showing
+            </button>
+            <button
+              type="button"
+              className="btn btn-quiet-dark"
+              onClick={() => setPendingTrump(null)}
+            >
+              Cancel
+            </button>
+          </div>
+        </Modal>
+      ) : null}
+    </>
   );
 }
 
@@ -639,6 +696,10 @@ function TrumpReveal({ view, onDone }: { view: TwentyNineView; onDone: () => voi
     </div>
   );
 }
+
+/** "10♠", "J♥". */
+const cardLabel = (card: CardId) =>
+  `${card.charAt(0) === 'T' ? '10' : card.charAt(0)}${SUIT_SYMBOL[card.charAt(1) as Suit]}`;
 
 /** "♥ Hearts", with the suit in its deck colour. */
 function SuitLabel({ suit }: { suit: Suit }) {

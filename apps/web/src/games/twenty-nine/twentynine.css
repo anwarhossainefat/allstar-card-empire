@@ -522,6 +522,12 @@
   }
 }
 
+/* The bidder's warning before throwing a hidden trump. */
+.tn-warn-actions {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 /* ---------- Suit names in their deck colours ---------- */
 
 .tn-suit-label-H > span {
