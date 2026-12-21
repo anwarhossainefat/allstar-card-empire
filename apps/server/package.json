@@ -17,8 +17,9 @@
   "dependencies": {
     "@ace/call-bridge": "workspace:*",
     "@ace/engine-core": "workspace:*",
-    "@ace/protocol": "workspace:*",
     "@ace/hearts": "workspace:*",
+    "@ace/judgement": "workspace:*",
+    "@ace/protocol": "workspace:*",
     "@ace/spades": "workspace:*",
     "@ace/twenty-nine": "workspace:*"
   }

@@ -15,6 +15,7 @@
     "@ace/call-bridge": "workspace:*",
     "@ace/engine-core": "workspace:*",
     "@ace/hearts": "workspace:*",
+    "@ace/judgement": "workspace:*",
     "@ace/spades": "workspace:*",
     "@ace/twenty-nine": "workspace:*"
   }

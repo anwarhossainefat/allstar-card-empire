@@ -19,6 +19,12 @@ import {
   type TwentyNineView,
 } from '@ace/twenty-nine';
 import {
+  parseJudgementConfig,
+  type JudgementAction,
+  type JudgementConfig,
+  type JudgementView,
+} from '@ace/judgement';
+import {
   parseHeartsConfig,
   type HeartsAction,
   type HeartsConfig,
@@ -33,24 +39,35 @@ import {
 
 /* ---------- Games ---------- */
 
-export type GameKind = 'call-bridge' | 'spades' | 'hearts' | 'twenty-nine';
-export const GAME_KINDS: readonly GameKind[] = ['call-bridge', 'spades', 'hearts', 'twenty-nine'];
+export type GameKind = 'call-bridge' | 'spades' | 'hearts' | 'twenty-nine' | 'judgement';
+export const GAME_KINDS: readonly GameKind[] = [
+  'call-bridge',
+  'spades',
+  'hearts',
+  'twenty-nine',
+  'judgement',
+];
 export const GAME_NAMES: Readonly<Record<GameKind, string>> = {
   'call-bridge': 'Call Bridge',
   spades: 'Spades',
   hearts: 'Hearts',
   'twenty-nine': '29',
+  judgement: 'Judgement',
 };
 
-export type GameConfig = CallBridgeConfig | SpadesConfig | HeartsConfig | TwentyNineConfig;
-export type GameAction = CallBridgeAction | SpadesAction | HeartsAction | TwentyNineAction;
+export type GameConfig =
+  CallBridgeConfig | SpadesConfig | HeartsConfig | TwentyNineConfig | JudgementConfig;
+export type GameAction =
+  CallBridgeAction | SpadesAction | HeartsAction | TwentyNineAction | JudgementAction;
 
 /**
- * Which game a (validated) rules object belongs to: 29 rules name a bidding style,
+ * Which game a (validated) rules object belongs to: Judgement rules give the first
+ * round's cards, 29 rules name a bidding style,
  * Hearts rules say how cards are passed, Call Bridge rules name a table size, and
  * Spades rules do none of these.
  */
 export function kindOfConfig(config: GameConfig): GameKind {
+  if ('startCards' in config) return 'judgement';
   if ('bidding' in config) return 'twenty-nine';
   if ('passCycle' in config) return 'hearts';
   return 'players' in config ? 'call-bridge' : 'spades';
@@ -181,7 +198,8 @@ export type RoomGame =
   | { kind: 'call-bridge'; config: CallBridgeConfig; game: CallBridgeView | null }
   | { kind: 'spades'; config: SpadesConfig; game: SpadesView | null }
   | { kind: 'hearts'; config: HeartsConfig; game: HeartsView | null }
-  | { kind: 'twenty-nine'; config: TwentyNineConfig; game: TwentyNineView | null };
+  | { kind: 'twenty-nine'; config: TwentyNineConfig; game: TwentyNineView | null }
+  | { kind: 'judgement'; config: JudgementConfig; game: JudgementView | null };
 
 /** Everything one person in the room may see. Never contains other players' ids or cards. */
 export type RoomView = RoomViewBase & RoomGame;
@@ -269,6 +287,7 @@ const CONFIG_BOOLEANS = [
 
 /** Rules for any game: Hearts rules (they say how cards are passed), Call Bridge rules (they have a table size) or Spades rules. */
 export function parseGameConfig(v: unknown): GameConfig | null {
+  if (isObject(v) && 'startCards' in v) return parseJudgementConfig(v);
   if (isObject(v) && 'bidding' in v) return parseTwentyNineConfig(v);
   if (isObject(v) && 'passCycle' in v) return parseHeartsConfig(v);
   if (isObject(v) && 'players' in v) return parseConfig(v);

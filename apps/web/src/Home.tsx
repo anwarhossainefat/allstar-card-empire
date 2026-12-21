@@ -4,7 +4,16 @@ import { useServerHealth } from './net/useServerHealth';
 import { JoinByCode } from './JoinByCode';
 import { dealDemo, type DemoMode } from './demo';
 
-const GAMES = [
+interface GameRow {
+  name: string;
+  rules: string;
+  players: string;
+  status: string;
+  /** Missing while a game is still to come. */
+  href?: string;
+}
+
+const GAMES: readonly GameRow[] = [
   {
     name: 'Call Bridge',
     rules: 'Call how many tricks you will win. Spades are always trump.',
@@ -37,9 +46,10 @@ const GAMES = [
     name: 'Judgement',
     rules: 'Call exactly how many tricks you will take. Not one more.',
     players: '3 to 7 players',
-    status: 'Later',
+    status: 'Play now',
+    href: '#/judgement',
   },
-] as const;
+];
 
 const HEALTH_TEXT = {
   checking: 'Checking game server',
@@ -88,8 +98,8 @@ export function Home() {
           <div className="hero-copy">
             <h1 id="hero-title">All cards, everyone.</h1>
             <p className="lede">
-              Play 29, Call Bridge, Hearts and Spades with friends wherever they are, or against the
-              computer. No sign-up: pick a nickname and share an invite link.
+              Play 29, Call Bridge, Judgement, Hearts and Spades with friends wherever they are, or
+              against the computer. No sign-up: pick a nickname and share an invite link.
             </p>
             <div className="hero-actions">
               <a className="btn btn-primary btn-large" href="#/call-bridge">
@@ -149,13 +159,11 @@ export function Home() {
             <tbody>
               {GAMES.map((game) => (
                 <tr key={game.name}>
-                  <th scope="row">
-                    {'href' in game ? <a href={game.href}>{game.name}</a> : game.name}
-                  </th>
+                  <th scope="row">{game.href ? <a href={game.href}>{game.name}</a> : game.name}</th>
                   <td>{game.rules}</td>
                   <td className="nowrap">{game.players}</td>
                   <td>
-                    {'href' in game ? (
+                    {game.href ? (
                       <a className="status status-play" href={game.href}>
                         {game.status}
                       </a>

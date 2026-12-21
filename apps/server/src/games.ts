@@ -5,6 +5,7 @@
 import type { Seat } from '@ace/engine-core';
 import * as cb from '@ace/call-bridge';
 import * as ht from '@ace/hearts';
+import * as jd from '@ace/judgement';
 import * as sp from '@ace/spades';
 import * as tn from '@ace/twenty-nine';
 import {
@@ -15,7 +16,8 @@ import {
   type RoomGame,
 } from '@ace/protocol';
 
-export type GameState = cb.CallBridgeState | sp.SpadesState | ht.HeartsState | tn.TwentyNineState;
+export type GameState =
+  cb.CallBridgeState | sp.SpadesState | ht.HeartsState | tn.TwentyNineState | jd.JudgementState;
 
 /** Lets a room drive a game: set it up, apply moves, show views, play for empty seats. */
 export interface GameAdapter {
@@ -195,11 +197,41 @@ const twentyNine: GameAdapter = {
   hostOnly: () => false,
 };
 
+const judgement: GameAdapter = {
+  kind: 'judgement',
+  validate: (config) => jd.validateJudgementConfig(config as jd.JudgementConfig),
+  setup: (config, seed, firstDealer) =>
+    jd.setupJudgement({ config: config as jd.JudgementConfig, seed, firstDealer }),
+  apply: (state, seat, action) =>
+    jd.applyAction(state as jd.JudgementState, seat, action as jd.JudgementAction),
+  view: (config, state, seat) => ({
+    kind: 'judgement',
+    config: config as jd.JudgementConfig,
+    game: state ? jd.getPlayerView(state as jd.JudgementState, seat) : null,
+  }),
+  choose: (state, seat, level) =>
+    jd.chooseAction(jd.getPlayerView(state as jd.JudgementState, seat), level),
+  waiting: (state) => jd.waitingSeats(state as jd.JudgementState),
+  stage: (state) => {
+    const phase = (state as jd.JudgementState).phase;
+    return phase === 'bidding' ? 'bid' : phase === 'playing' ? 'play' : null;
+  },
+  over: (state) => (state as jd.JudgementState).phase === 'gameOver',
+  dealKey: (state) => String((state as jd.JudgementState).round),
+  cardsDealt: (state) => {
+    const s = state as jd.JudgementState;
+    return s.config.players * s.cards;
+  },
+  completedTricks: (state) => (state as jd.JudgementState).tricks.length,
+  hostOnly: () => false,
+};
+
 export const ADAPTERS: Readonly<Record<GameKind, GameAdapter>> = {
   'call-bridge': callBridge,
   spades,
   hearts,
   'twenty-nine': twentyNine,
+  judgement,
 };
 
 export function adapterFor(config: GameConfig): GameAdapter {

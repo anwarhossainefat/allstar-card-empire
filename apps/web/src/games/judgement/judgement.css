@@ -1,0 +1,205 @@
+/* Judgement: the trump on the table, the bids bar, seat flags, bidding and scores. */
+
+/* ---------- The bids so far, above the table ---------- */
+
+.jd-strip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin: 0 0 8px;
+  padding: 5px 12px;
+  border-radius: 8px;
+  background: rgb(20 4 9 / 0.55);
+  font-size: 0.9375rem;
+}
+
+.jd-strip strong {
+  font-family: var(--font-display);
+  font-size: 1.125rem;
+}
+
+.jd-balance {
+  color: #b8e0b0;
+}
+
+.jd-balance-over {
+  color: #f3c07a;
+}
+
+.jd-strip-note {
+  font-size: 0.8125rem;
+  color: var(--on-felt-muted);
+}
+
+/* ---------- Trump, at the start of the bar ---------- */
+
+.jd-trump {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.jd-trump .playing-card,
+.jd-trump-tile {
+  width: 30px;
+  height: auto;
+  aspect-ratio: 731 / 1022;
+  border-radius: 3px;
+  box-shadow:
+    0 1px 3px rgb(0 0 0 / 0.45),
+    0 0 0 1.5px #f0c97a;
+}
+
+/* With trump by rotation there is no card: a small card-shaped tile with the suit. */
+.jd-trump-tile {
+  display: inline-grid;
+  place-items: center;
+  background: #faf3e3;
+  font-size: 1.25rem;
+  line-height: 1;
+  color: #8a7a68;
+}
+
+.jd-trump-tile-S {
+  color: #1a1a1a;
+}
+
+.jd-trump-tile-H {
+  color: #c8202f;
+}
+
+.jd-trump-tile-D {
+  color: #2a5fb0;
+}
+
+.jd-trump-tile-C {
+  color: #2e8a4a;
+}
+
+/* Suit names in their deck colours, lifted on the dark felt. */
+.jd-suit-H > span {
+  color: #ff6b77;
+}
+
+.jd-suit-D > span {
+  color: #7fb0ff;
+}
+
+.jd-suit-C > span {
+  color: #74d48f;
+}
+
+.jd-suit-S > span {
+  color: #fbe3a0;
+}
+
+/* In light dialogs the deck colours are dark enough as they are. */
+.modal .jd-suit-H > span {
+  color: #c8202f;
+}
+
+.modal .jd-suit-D > span {
+  color: #2a5fb0;
+}
+
+.modal .jd-suit-C > span {
+  color: #2e8a4a;
+}
+
+.modal .jd-suit-S > span {
+  color: inherit;
+}
+
+/* ---------- Seat flags ---------- */
+
+.jd-flag {
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.jd-flag-on {
+  background: #2e6b3d;
+  color: #e6f7e9;
+}
+
+.jd-flag-over {
+  background: #8a3a1c;
+  color: #ffe9dc;
+}
+
+/* ---------- Bidding ---------- */
+
+.jd-bid-grid {
+  grid-template-columns: repeat(auto-fill, minmax(40px, 1fr));
+}
+
+.call-btn.jd-blocked,
+.call-btn.jd-blocked:hover {
+  opacity: 0.35;
+  text-decoration: line-through;
+  cursor: not-allowed;
+  background: transparent;
+}
+
+/* ---------- Scores ---------- */
+
+.jd-score-table td.jd-hit,
+.jd-result td.jd-hit {
+  color: #1f6b33;
+  font-weight: 700;
+}
+
+.jd-score-table td.jd-miss,
+.jd-result td.jd-miss {
+  color: var(--ink-soft);
+}
+
+.jd-score-table tfoot .jd-best {
+  font-weight: 700;
+  color: #1f6b33;
+}
+
+.jd-next {
+  margin: 10px 0 0;
+  color: var(--ink-soft);
+}
+
+/* ---------- Phones (landscape) ---------- */
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .jd-strip {
+    margin-bottom: 4px;
+    padding: 2px 10px;
+    font-size: 0.8125rem;
+  }
+
+  .jd-strip strong {
+    font-size: 0.9375rem;
+  }
+
+  .jd-strip-note {
+    display: none;
+  }
+
+  .jd-trump .playing-card,
+  .jd-trump-tile {
+    width: 20px;
+  }
+
+  .jd-trump-tile {
+    font-size: 0.875rem;
+  }
+
+  .jd-flag {
+    font-size: 0.625rem;
+  }
+
+  .jd-bid-grid {
+    grid-template-columns: repeat(auto-fill, minmax(34px, 1fr));
+  }
+}

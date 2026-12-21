@@ -7,6 +7,7 @@ import { OnlineRoom } from './room/OnlineRoom';
 import { SpadesLocalGame, SpadesSetup, type SpadesSession } from './games/spades';
 import { TwentyNineLocalGame, TwentyNineSetup, type TwentyNineSession } from './games/twenty-nine';
 import { HeartsLocalGame, HeartsSetup, type HeartsSession } from './games/hearts';
+import { JudgementLocalGame, JudgementSetup, type JudgementSession } from './games/judgement';
 import { Redirect, navigate, useRoute } from './router';
 
 export interface GameSession {
@@ -23,6 +24,29 @@ export function App() {
   const [spades, setSpades] = useState<SpadesSession | null>(null);
   const [twentyNine, setTwentyNine] = useState<TwentyNineSession | null>(null);
   const [hearts, setHearts] = useState<HeartsSession | null>(null);
+  const [judgement, setJudgement] = useState<JudgementSession | null>(null);
+
+  if (route === '/judgement/play') {
+    if (!judgement) return <Redirect to="/judgement" />;
+    return (
+      <JudgementLocalGame
+        key={judgement.id}
+        session={judgement}
+        onPlayAgain={() => setJudgement({ ...judgement, id: judgement.id + 1 })}
+      />
+    );
+  }
+
+  if (route === '/judgement') {
+    return (
+      <JudgementSetup
+        onStart={(config, playerName, botLevel) => {
+          setJudgement({ config, playerName, botLevel, id: Date.now() });
+          navigate('/judgement/play');
+        }}
+      />
+    );
+  }
 
   if (route === '/29/play') {
     if (!twentyNine) return <Redirect to="/29" />;

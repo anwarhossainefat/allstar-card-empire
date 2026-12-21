@@ -1,3 +1,4 @@
+import { DEFAULT_JUDGEMENT_CONFIG } from '@ace/judgement';
 import { BANGLADESHI_CONFIG } from '@ace/twenty-nine';
 import { describe, expect, it } from 'vitest';
 import { makeConfig } from '@ace/call-bridge';
@@ -162,5 +163,23 @@ describe('29 messages', () => {
       config,
     });
     expect(kindOfConfig(config)).toBe('twenty-nine');
+  });
+});
+
+describe('Judgement messages', () => {
+  it('accepts Judgement rules and moves', () => {
+    const config = { ...DEFAULT_JUDGEMENT_CONFIG };
+    expect(parseClientMessage(JSON.stringify({ type: 'setConfig', config }))).toEqual({
+      type: 'setConfig',
+      config,
+    });
+    expect(kindOfConfig(config)).toBe('judgement');
+    const bad = { ...config, startCards: 20 };
+    expect(parseClientMessage(JSON.stringify({ type: 'setConfig', config: bad }))).toBe(null);
+    const action = { type: 'bid', value: 0 };
+    expect(parseClientMessage(JSON.stringify({ type: 'action', action }))).toEqual({
+      type: 'action',
+      action,
+    });
   });
 });

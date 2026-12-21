@@ -15,6 +15,12 @@ import {
   type HeartsController,
 } from '../games/hearts';
 import {
+  JUDGEMENT_RULES_LINES,
+  JudgementRulesForm,
+  JudgementTable,
+  type JudgementController,
+} from '../games/judgement';
+import {
   BOT_AVATARS,
   GAME_NAMES,
   REACTIONS,
@@ -396,7 +402,7 @@ function LobbySeats({ room, send }: Pick<RoomProps, 'room' | 'send'>) {
       {room.you === null ? (
         <p className="lobby-watching">
           The table is full, so you're watching.
-          {room.kind === 'call-bridge' || room.kind === 'hearts'
+          {room.kind === 'call-bridge' || room.kind === 'hearts' || room.kind === 'judgement'
             ? ' Ask the host for a bigger table to play.'
             : ''}
         </p>
@@ -408,6 +414,24 @@ function LobbySeats({ room, send }: Pick<RoomProps, 'room' | 'send'>) {
 /* ---------- Lobby rules: each game shows its own ---------- */
 
 function LobbyRules({ room, send }: Pick<RoomProps, 'room' | 'send'>) {
+  if (room.kind === 'judgement') {
+    return (
+      <section className="setup-panel" aria-labelledby="lobby-rules-title">
+        <h2 id="lobby-rules-title">Judgement rules</h2>
+        {room.isHost ? (
+          <JudgementRulesForm
+            config={room.config}
+            onChange={(config) => send({ type: 'setConfig', config })}
+          />
+        ) : null}
+        <ul className={`rules-list rules-list-dark${room.isHost ? ' lobby-rules-summary' : ''}`}>
+          {JUDGEMENT_RULES_LINES(room.config).map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+      </section>
+    );
+  }
   if (room.kind === 'hearts') {
     return (
       <section className="setup-panel" aria-labelledby="lobby-rules-title">
@@ -530,6 +554,16 @@ function OnlineTable({
       pass: (cards) => action({ type: 'pass', cards }),
     };
     return <HeartsTable controller={controller} {...tableProps} />;
+  }
+
+  if (room.kind === 'judgement') {
+    if (!room.game) return null;
+    const controller: JudgementController = {
+      ...shared,
+      view: room.game,
+      bid: (value) => action({ type: 'bid', value }),
+    };
+    return <JudgementTable controller={controller} {...tableProps} />;
   }
 
   if (room.kind === 'twenty-nine') {

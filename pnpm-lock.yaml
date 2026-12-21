@@ -221,6 +221,9 @@ importers:
       '@ace/hearts':
         specifier: workspace:*
         version: link:../../packages/games/hearts
+      '@ace/judgement':
+        specifier: workspace:*
+        version: link:../../packages/games/judgement
       '@ace/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
@@ -246,6 +249,9 @@ importers:
       '@ace/hearts':
         specifier: workspace:*
         version: link:../../packages/games/hearts
+      '@ace/judgement':
+        specifier: workspace:*
+        version: link:../../packages/games/judgement
       '@ace/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
@@ -295,6 +301,12 @@ importers:
         specifier: workspace:*
         version: link:../../engine-core
 
+  packages/games/judgement:
+    dependencies:
+      '@ace/engine-core':
+        specifier: workspace:*
+        version: link:../../engine-core
+
   packages/games/spades:
     dependencies:
       '@ace/engine-core':
@@ -318,6 +330,9 @@ importers:
       '@ace/hearts':
         specifier: workspace:*
         version: link:../games/hearts
+      '@ace/judgement':
+        specifier: workspace:*
+        version: link:../games/judgement
       '@ace/spades':
         specifier: workspace:*
         version: link:../games/spades
