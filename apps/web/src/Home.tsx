@@ -33,8 +33,8 @@ const GAMES: readonly GameTile[] = [
     rules: 'Bid exactly how many tricks you will take. Not one more.',
     players: '3 to 7 players',
     href: '#/judgement',
-    fan: ['2D', '7C', 'KH'],
-    badge: 'Bid 2',
+    // Counting down, like the hand that shrinks every round.
+    fan: ['3H', '2H', 'AH'],
   },
   {
     name: 'Hearts',
