@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { REACTIONS, type ClientMessage, type RoomView, type ServerMessage } from '@ace/protocol';
-import { getPlayerId, getSavedAvatar } from './session';
+import { checkRoom, getPlayerId, getSavedAvatar } from './session';
 
 export type ConnectionStatus =
   | 'connecting'
@@ -8,7 +8,9 @@ export type ConnectionStatus =
   /** Connection dropped; trying again automatically. */
   | 'reconnecting'
   | 'not-found'
-  | 'left';
+  | 'left'
+  /** The server can't reach rooms right now (usually the free daily limit); still retrying. */
+  | 'unavailable';
 
 const HEARTBEAT_MS = 30_000;
 const REACTION_SHOW_MS = 2600;
@@ -30,6 +32,8 @@ function socketUrl(code: string): string {
  * Keeps a live connection to an online room.
  * - Sends "hello" with your player id and name, so refreshing puts you back in your seat.
  * - Reconnects automatically (1s, 2s, 4s, up to 8s between tries) if the connection drops.
+ * - If connecting keeps failing, asks the server why: a room that's gone, or online play
+ *   that isn't available right now (then it keeps trying every 20 seconds).
  * - Sends a tiny heartbeat so phones and networks don't silently drop idle connections.
  */
 export function useOnlineRoom(code: string, name: string | null) {
@@ -45,6 +49,8 @@ export function useOnlineRoom(code: string, name: string | null) {
     if (!name) return;
     let stopped = false;
     let retries = 0;
+    /** Connection attempts in a row that never opened. */
+    let failures = 0;
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
     let heartbeat: ReturnType<typeof setInterval> | undefined;
 
@@ -52,8 +58,11 @@ export function useOnlineRoom(code: string, name: string | null) {
       const ws = new WebSocket(socketUrl(code));
       socketRef.current = ws;
 
+      let opened = false;
       ws.addEventListener('open', () => {
+        opened = true;
         retries = 0;
+        failures = 0;
         setStatus('open');
         ws.send(
           JSON.stringify({
@@ -102,6 +111,21 @@ export function useOnlineRoom(code: string, name: string | null) {
       ws.addEventListener('close', () => {
         clearInterval(heartbeat);
         if (stopped || socketRef.current !== ws) return;
+        if (!opened) failures++;
+        if (failures >= 2) {
+          // Two tries that never opened: find out why before trying again.
+          void checkRoom(code).then((answer) => {
+            if (stopped || socketRef.current !== ws) return;
+            if (answer === 'no') {
+              stopped = true;
+              setStatus('not-found');
+              return;
+            }
+            setStatus(answer === 'unavailable' ? 'unavailable' : 'reconnecting');
+            retryTimer = setTimeout(connect, answer === 'unavailable' ? 20_000 : 8000);
+          });
+          return;
+        }
         setStatus('reconnecting');
         const delay = Math.min(1000 * 2 ** retries, 8000);
         retries++;

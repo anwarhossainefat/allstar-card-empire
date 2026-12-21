@@ -28,6 +28,7 @@ import { navigate } from '../router';
 import { getSavedAvatar, getSavedName, inviteLink, saveAvatar, saveName } from '../net/session';
 import { Avatar, ComputerIcon } from '../ui/Avatar';
 import { AvatarPicker } from '../ui/AvatarPicker';
+import { unavailableText } from '../net/limits';
 import { useOnlineRoom, type ConnectionStatus, type Reaction } from '../net/useOnlineRoom';
 import { TopBar } from '../ui/TopBar';
 import { Field, Segmented } from '../ui/Form';
@@ -70,6 +71,9 @@ function ConnectedRoom({ code, name }: { code: string; name: string }) {
     );
   }
   if (status === 'left') return <RoomMessage title="You left the room" />;
+  if (status === 'unavailable' && !room) {
+    return <RoomMessage title="Online play is paused" text={unavailableText()} />;
+  }
   if (!room) {
     return (
       <RoomMessage
@@ -117,6 +121,13 @@ interface RoomProps {
 }
 
 function ConnectionBanner({ status }: { status: ConnectionStatus }) {
+  if (status === 'unavailable') {
+    return (
+      <p className="connection-banner" role="status">
+        {unavailableText()}
+      </p>
+    );
+  }
   if (status !== 'reconnecting' && status !== 'connecting') return null;
   return (
     <p className="connection-banner" role="status">

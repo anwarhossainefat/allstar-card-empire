@@ -6,6 +6,7 @@ import {
   type HumanAvatar,
   type RoomOptions,
 } from '@ace/protocol';
+import { isUnavailable, unavailableText } from './limits';
 import { storage } from '../router';
 
 const PLAYER_ID_KEY = 'ace.playerId';
@@ -52,15 +53,22 @@ export async function createOnlineRoom(config: GameConfig, options: RoomOptions)
     body: JSON.stringify({ playerId: getPlayerId(), config, options }),
   });
   const data = (await res.json().catch(() => ({}))) as { code?: string; error?: string };
+  if (isUnavailable(res.status, data.error)) throw new Error(unavailableText());
   if (!res.ok || !data.code) throw new Error(data.error ?? 'Could not create a room.');
   return data.code;
 }
 
-export async function roomExists(code: string): Promise<boolean> {
-  const res = await fetch(`/api/rooms/${encodeURIComponent(code)}`);
-  if (!res.ok) return false;
-  const data = (await res.json()) as { exists?: boolean };
-  return data.exists === true;
+/** Does this room exist? 'unavailable' when the server can't reach rooms right now. */
+export async function checkRoom(code: string): Promise<'yes' | 'no' | 'unavailable'> {
+  try {
+    const res = await fetch(`/api/rooms/${encodeURIComponent(code)}`);
+    const data = (await res.json().catch(() => ({}))) as { exists?: boolean; error?: string };
+    if (isUnavailable(res.status, data.error)) return 'unavailable';
+    if (!res.ok) return 'no';
+    return data.exists === true ? 'yes' : 'no';
+  } catch {
+    return 'unavailable'; // Offline, or the server didn't answer.
+  }
 }
 
 export function inviteLink(code: string): string {

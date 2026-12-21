@@ -28,6 +28,16 @@ const json = (data: unknown, status = 200): Response =>
     headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
   });
 
+/**
+ * A room could not be reached. On the free plan this usually means today's limit for
+ * online rooms has been used up (it resets at 00:00 UTC); the website still loads, and
+ * games against the computer don't need the server at all.
+ */
+const unavailable = (err: unknown): Response => {
+  console.error('Room unavailable', err);
+  return json({ ok: false, error: 'unavailable' }, 503);
+};
+
 async function createRoom(request: Request, env: Env): Promise<Response> {
   let body: unknown;
   try {
@@ -59,12 +69,17 @@ async function createRoom(request: Request, env: Env): Promise<Response> {
   // Pick a free code. Collisions are rare (31^6 ≈ 887 million codes), but retry just in case.
   for (let attempt = 0; attempt < 5; attempt++) {
     const code = randomRoomCode();
-    const created = await env.GAME_ROOM.getByName(code).init(
-      code,
-      playerId,
-      parsed.config,
-      roomOptions,
-    );
+    let created: boolean;
+    try {
+      created = await env.GAME_ROOM.getByName(code).init(
+        code,
+        playerId,
+        parsed.config,
+        roomOptions,
+      );
+    } catch (err) {
+      return unavailable(err);
+    }
     if (created) return json({ ok: true, code }, 201);
   }
   return json({ ok: false, error: 'Could not create a room. Try again.' }, 503);
@@ -89,8 +104,12 @@ export default {
       if (!ROOM_CODE_PATTERN.test(code))
         return json({ ok: false, error: 'Invalid room code.' }, 400);
       const room = env.GAME_ROOM.getByName(code);
-      if (match[2]) return room.fetch(request);
-      return json({ ok: true, exists: await room.exists() });
+      try {
+        if (match[2]) return await room.fetch(request);
+        return json({ ok: true, exists: await room.exists() });
+      } catch (err) {
+        return unavailable(err);
+      }
     }
 
     if (path.startsWith('/api/')) return json({ ok: false, error: 'Not found' }, 404);

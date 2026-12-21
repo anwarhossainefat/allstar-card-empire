@@ -44,7 +44,7 @@ const GAMES = [
 const HEALTH_TEXT = {
   checking: 'Checking game server',
   online: 'Game server online',
-  offline: 'Game server offline',
+  offline: 'Online play unavailable right now (playing the computer still works)',
 } as const;
 
 export function Home() {
