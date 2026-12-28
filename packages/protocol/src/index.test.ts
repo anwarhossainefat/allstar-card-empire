@@ -103,19 +103,20 @@ describe('codes, ids and names', () => {
 });
 
 describe('Spades messages', () => {
-  it('accepts bids, seat swaps, shuffles and Spades rules', () => {
+  it('accepts bids, seat choices, shuffles and Spades rules', () => {
     expect(
       parseClientMessage(JSON.stringify({ type: 'action', action: { type: 'bid', value: 0 } })),
     ).toEqual({
       type: 'action',
       action: { type: 'bid', value: 0 },
     });
-    expect(parseClientMessage('{"type":"swapSeats","a":1,"b":2}')).toEqual({
-      type: 'swapSeats',
-      a: 1,
-      b: 2,
+    expect(parseClientMessage('{"type":"placePlayer","tag":"k3x","seat":2}')).toEqual({
+      type: 'placePlayer',
+      tag: 'k3x',
+      seat: 2,
     });
-    expect(parseClientMessage('{"type":"swapSeats","a":"x","b":2}')).toBe(null);
+    expect(parseClientMessage('{"type":"placePlayer","tag":"k3x","seat":"2"}')).toBe(null);
+    expect(parseClientMessage('{"type":"placePlayer","seat":2}')).toBe(null);
     expect(parseClientMessage('{"type":"shuffleSeats"}')).toEqual({ type: 'shuffleSeats' });
     const config = { target: 500, loseAt: -200, nil: true, bagLimit: 10, bagPenalty: 100 };
     expect(parseClientMessage(JSON.stringify({ type: 'setConfig', config }))).toEqual({

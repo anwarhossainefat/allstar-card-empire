@@ -46,6 +46,7 @@ import { RulesForm } from '../games/call-bridge/RulesForm';
 import { describeRules } from '../games/call-bridge/rulesText';
 import { CallBridgeTable, type TableController } from '../games/call-bridge/Table';
 import { ProfileDialog } from './ProfileDialog';
+import { SeatPlan } from './SeatPlan';
 import '../games/shared/setup.css';
 import '../games/shared/lobby.css';
 
@@ -302,9 +303,11 @@ function Lobby({ room, status, send, onLeave, onEditProfile }: RoomProps) {
                     Start game
                   </button>
                   <p className="start-hint">
-                    {room.seats.some((s) => s.kind === 'empty')
-                      ? 'Empty seats will be played by the computer.'
-                      : 'Everyone is seated.'}
+                    {room.you === null
+                      ? 'You need a seat to start the game.'
+                      : room.seats.some((s) => s.kind === 'empty')
+                        ? 'Empty seats will be played by the computer.'
+                        : 'Everyone is seated.'}
                   </p>
                 </>
               ) : (
@@ -320,23 +323,19 @@ function Lobby({ room, status, send, onLeave, onEditProfile }: RoomProps) {
   );
 }
 
-/* ---------- Lobby seats: sit down, or (host) move people and shuffle ---------- */
+/* ---------- Lobby seats: sit down, or (host) choose who sits where and shuffle ---------- */
 
 function LobbySeats({
   room,
   send,
   onEditProfile,
 }: Pick<RoomProps, 'room' | 'send' | 'onEditProfile'>) {
-  /** Host only: the seat being moved, waiting for a destination. */
-  const [moving, setMoving] = useState<number | null>(null);
+  /** Host only: the window with the picture of the table is open. */
+  const [choosing, setChoosing] = useState(false);
   const teams = room.kind === 'spades' || room.kind === 'twenty-nine';
   const occupied = room.seats.filter((s) => s.kind === 'human').length;
-
-  const choose = (i: number) => {
-    if (moving === null) return;
-    if (moving !== i) send({ type: 'swapSeats', a: moving, b: i });
-    setMoving(null);
-  };
+  const watching = room.watchers.filter((w) => w.tag !== room.yourTag).map((w) => w.name);
+  const chooseLabel = teams ? 'Choose teams' : 'Choose seats';
 
   return (
     <section aria-labelledby="seats-title">
@@ -345,15 +344,15 @@ function LobbySeats({
         <p className="lobby-team-note">
           Partners sit opposite: <span className="team-tag team-tag-0">Team 1</span> is seats 1 and
           3, <span className="team-tag team-tag-1">Team 2</span> is seats 2 and 4.
-          {room.isHost ? ' Use Move to put people together.' : ''}
+          {room.isHost ? ' Use Choose teams to decide who plays together.' : ''}
         </p>
       ) : null}
       <ol className="lobby-seats">
         {room.seats.map((seat, i) => {
           const classes = ['lobby-seat'];
           if (i === room.you) classes.push('lobby-seat-you');
-          if (moving === i) classes.push('lobby-seat-moving');
           if (teams) classes.push(`lobby-seat-team-${i % 2}`);
+          if (teams && seat.kind === 'empty') classes.push('lobby-seat-team-free');
           return (
             <li key={i} className={classes.join(' ')}>
               <span className="lobby-seat-number">{i + 1}</span>
@@ -380,39 +379,14 @@ function LobbySeats({
                 </span>
               ) : (
                 <span className="lobby-seat-empty">
-                  <ComputerIcon /> Empty: a computer player will sit here
+                  <ComputerIcon /> Empty
+                  <span className="lobby-seat-more">: a computer player will sit here</span>
                 </span>
               )}
               {teams ? (
                 <span className={`team-tag team-tag-${i % 2}`}>Team {(i % 2) + 1}</span>
               ) : null}
-              {room.isHost && moving !== null ? (
-                moving === i ? (
-                  <button
-                    type="button"
-                    className="btn btn-quiet lobby-sit"
-                    onClick={() => setMoving(null)}
-                  >
-                    Cancel
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    className="btn btn-primary lobby-sit"
-                    onClick={() => choose(i)}
-                  >
-                    {seat.kind === 'human' ? 'Swap here' : 'Move here'}
-                  </button>
-                )
-              ) : room.isHost && seat.kind === 'human' ? (
-                <button
-                  type="button"
-                  className="btn btn-quiet lobby-sit"
-                  onClick={() => setMoving(i)}
-                >
-                  Move
-                </button>
-              ) : seat.kind === 'empty' ? (
+              {seat.kind === 'empty' ? (
                 <button
                   type="button"
                   className="btn btn-quiet lobby-sit"
@@ -425,34 +399,38 @@ function LobbySeats({
           );
         })}
       </ol>
-      {room.isHost && moving !== null ? (
-        <p className="lobby-watching" role="status">
-          Choose where {room.seats[moving]?.name ?? 'they'} should sit.
-        </p>
+      {room.isHost ? (
+        <div className="lobby-seat-actions">
+          <button type="button" className="btn btn-outline-light" onClick={() => setChoosing(true)}>
+            {chooseLabel}
+          </button>
+          {occupied >= 2 ? (
+            <button
+              type="button"
+              className="btn btn-outline-light"
+              onClick={() => send({ type: 'shuffleSeats' })}
+            >
+              {teams ? 'Shuffle teams' : 'Shuffle seats'}
+            </button>
+          ) : null}
+        </div>
       ) : null}
-      {room.isHost && occupied >= 2 ? (
-        <button
-          type="button"
-          className="btn btn-outline-light lobby-shuffle"
-          onClick={() => {
-            setMoving(null);
-            send({ type: 'shuffleSeats' });
-          }}
-        >
-          {teams ? 'Shuffle teams' : 'Shuffle seats'}
-        </button>
+      {room.isHost && choosing ? (
+        <SeatPlan room={room} teams={teams} send={send} onClose={() => setChoosing(false)} />
       ) : null}
-      {room.watching > 0 ? (
+      {watching.length > 0 ? (
         <p className="lobby-watching">
-          {room.watching} {room.watching === 1 ? 'person is' : 'people are'} watching.
+          {watching.join(', ')} {watching.length === 1 ? 'is' : 'are'} watching.
+          {room.isHost ? ` Use ${chooseLabel} to give them a seat.` : ''}
         </p>
       ) : null}
       {room.you === null ? (
         <p className="lobby-watching">
-          The table is full, so you're watching.
-          {room.kind === 'call-bridge' || room.kind === 'hearts' || room.kind === 'judgement'
-            ? ' Ask the host for a bigger table to play.'
-            : ''}
+          {occupied < room.seats.length
+            ? "You're watching. Take an empty seat to play."
+            : room.isHost
+              ? `You're watching. Use ${chooseLabel} to take a seat.`
+              : `The table is full, so you're watching. Ask the host for a seat${teams ? '' : ' or a bigger table'}.`}
         </p>
       ) : null}
     </section>

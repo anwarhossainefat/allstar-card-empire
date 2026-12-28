@@ -89,8 +89,11 @@ export type ClientMessage =
   | { type: 'sit'; seat: number }
   /** Lobby, host only: change the rules or table size (rules of the room's own game). */
   | { type: 'setConfig'; config: GameConfig }
-  /** Lobby, host only: swap the people in two seats (in Spades this picks the teams). */
-  | { type: 'swapSeats'; a: number; b: number }
+  /**
+   * Lobby, host only: put someone (their `tag` in the room view) in this seat. Whoever sat
+   * there takes their old seat, or watches if they were watching.
+   */
+  | { type: 'placePlayer'; tag: string; seat: number }
   /** Lobby, host only: mix up who sits where (random teams). */
   | { type: 'shuffleSeats' }
   /** Lobby, host only: turn timer and computer player strength. */
@@ -184,6 +187,8 @@ export function isHumanAvatar(value: unknown): value is HumanAvatar {
 
 export interface SeatView {
   kind: 'human' | 'bot' | 'empty';
+  /** Says which person this is (null for the computer), without giving away their player id. */
+  tag: string | null;
   name: string | null;
   /** Avatar id (a human's choice, or the computer player's look); null for an empty seat. */
   avatar: string | null;
@@ -191,6 +196,13 @@ export interface SeatView {
   /** A human who is offline mid-game: a computer player is covering for them. */
   away: boolean;
   host: boolean;
+}
+
+/** Someone in the room without a seat. */
+export interface WatcherView {
+  tag: string;
+  name: string;
+  avatar: string;
 }
 
 export type RoomPhase = 'lobby' | 'playing' | 'finished';
@@ -211,10 +223,12 @@ export interface RoomViewBase {
   phase: RoomPhase;
   /** Your seat, or null if you're watching. */
   you: number | null;
+  /** Your own tag, as in `seats` and `watchers`. */
+  yourTag: string | null;
   isHost: boolean;
   seats: SeatView[];
   /** People in the room without a seat. */
-  watching: number;
+  watchers: WatcherView[];
   /** A finished trick is being shown; the next move waits for it. */
   holding: boolean;
   options: RoomOptions;
@@ -415,8 +429,10 @@ export function parseClientMessage(raw: string): ClientMessage | null {
       const config = parseGameConfig(data.config);
       return config ? { type: 'setConfig', config } : null;
     }
-    case 'swapSeats':
-      return isInt(data.a) && isInt(data.b) ? { type: 'swapSeats', a: data.a, b: data.b } : null;
+    case 'placePlayer':
+      return typeof data.tag === 'string' && isInt(data.seat)
+        ? { type: 'placePlayer', tag: data.tag, seat: data.seat }
+        : null;
     case 'shuffleSeats':
       return { type: 'shuffleSeats' };
     case 'setOptions': {

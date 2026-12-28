@@ -14,6 +14,7 @@ import {
   reactionSeat,
   seatOf,
   shouldCleanUp,
+  tagOf,
   tick,
   upgradeRoom,
   viewFor,
@@ -109,6 +110,49 @@ describe('lobby', () => {
   });
 });
 
+describe('the host chooses who sits where', () => {
+  const place = (room: RoomState, who: string, seat: number, by = HOST) =>
+    send(room, by, { type: 'placePlayer', tag: tagOf(who), seat });
+
+  it('two players swap places, and an empty seat can be taken', () => {
+    let room = place(lobbyWithThree(), OTHER, 0);
+    expect(room.seats).toEqual([OTHER, FRIEND, HOST, null]);
+    room = place(room, FRIEND, 3);
+    expect(room.seats).toEqual([OTHER, null, HOST, FRIEND]);
+    expect(place(room, FRIEND, 3).seats).toEqual(room.seats); // already there
+  });
+
+  it('someone watching can get a seat; whoever sat there watches instead', () => {
+    let room = join(lobbyWithThree(), LATE, 'Late', T0);
+    const fifth = 'e'.repeat(32);
+    room = join(room, fifth, 'Mitu', T0, 'woman-bun');
+    expect(viewFor(room, HOST, T0).watchers).toEqual([
+      { tag: tagOf(fifth), name: 'Mitu', avatar: 'woman-bun' },
+    ]);
+    room = place(room, fifth, 1);
+    expect(room.seats).toEqual([HOST, fifth, OTHER, LATE]);
+    expect(viewFor(room, HOST, T0).watchers.map((w) => w.name)).toEqual(['Efat']);
+    expect(viewFor(room, FRIEND, T0).you).toBeNull();
+  });
+
+  it('only the host can, only while waiting, and only for real people and seats', () => {
+    const room = lobbyWithThree();
+    expect(() => place(room, OTHER, 0, FRIEND)).toThrow('Only the host');
+    expect(() => place(room, OTHER, 4)).toThrow('does not exist');
+    expect(() => place(room, OTHER, -1)).toThrow('does not exist');
+    expect(() => place(room, LATE, 0)).toThrow('has left');
+    expect(() => place(send(room, HOST, { type: 'start' }), OTHER, 0)).toThrow('in the lobby');
+  });
+
+  it('tells people apart by a tag, never by their player id', () => {
+    const view = viewFor(join(lobbyWithThree(), LATE, 'Efat', T0), HOST, T0);
+    const tags = view.seats.map((s) => s.tag);
+    expect(new Set(tags).size).toBe(4); // two people are called Efat, but the tags differ
+    expect(view.yourTag).toBe(tags[0]);
+    for (const id of [HOST, FRIEND, OTHER, LATE]) expect(JSON.stringify(view)).not.toContain(id);
+  });
+});
+
 describe('starting and playing', () => {
   it('fills empty seats with named computer players', () => {
     const room = send(lobbyWithThree(), HOST, { type: 'start' });
@@ -136,7 +180,7 @@ describe('starting and playing', () => {
     const view = viewFor(room, LATE, T0);
     expect(view.you).toBeNull();
     expect(view.game?.hand).toEqual([]);
-    expect(view.watching).toBe(1);
+    expect(view.watchers.map((w) => w.name)).toEqual(['Late']);
   });
 
   it('rejects moves out of turn', () => {

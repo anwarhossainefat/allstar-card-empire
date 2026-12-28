@@ -7,6 +7,7 @@ import {
   handleMessage,
   join,
   nextWake,
+  tagOf,
   tick,
   upgradeRoom,
   viewFor,
@@ -38,15 +39,11 @@ describe('Spades rooms', () => {
     expect(view.config).toEqual(DEFAULT_SPADES_CONFIG);
   });
 
-  it('the host picks teams by swapping seats; others cannot', () => {
-    let room = spadesLobby();
+  it('the host picks teams by choosing seats', () => {
     // Put Nadia opposite the host (seat 2): host & Nadia are partners.
-    room = send(room, HOST, { type: 'swapSeats', a: 1, b: 2 });
+    const nadia = tagOf(FRIEND);
+    const room = send(spadesLobby(), HOST, { type: 'placePlayer', tag: nadia, seat: 2 });
     expect(room.seats).toEqual([HOST, OTHER, FRIEND, null]);
-    expect(() => send(room, FRIEND, { type: 'swapSeats', a: 0, b: 1 })).toThrow('Only the host');
-    // Swapping with an empty seat moves the player.
-    room = send(room, HOST, { type: 'swapSeats', a: 1, b: 3 });
-    expect(room.seats).toEqual([HOST, null, FRIEND, OTHER]);
   });
 
   it('shuffle keeps everyone seated, just in new places', () => {

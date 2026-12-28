@@ -202,7 +202,7 @@
   margin-right: 4px;
 }
 
-/* ---------- Teams and moving players (host) ---------- */
+/* ---------- Teams, and choosing seats (host) ---------- */
 
 .lobby-team-note {
   margin: 0 0 10px;
@@ -235,39 +235,41 @@
   border-left: 4px solid #9fc3e8;
 }
 
-.lobby-seat-moving {
-  box-shadow: inset 0 0 0 2px var(--stock);
-  background: rgb(246 236 217 / 0.12);
-}
-
-/* Phones: the team goes under the name, so the row fits on a small screen. */
+/* Phones: short text for a free seat, with the team under it, so the button fits too. */
 @media (max-width: 480px) {
-  .lobby-seat-team-0,
-  .lobby-seat-team-1 {
-    display: grid;
-    grid-template-columns: auto auto minmax(0, 1fr) auto;
-    gap: 4px 10px;
-  }
-
-  .lobby-seat-team-0 > *,
-  .lobby-seat-team-1 > * {
-    grid-row: 1 / span 2;
-  }
-
-  .lobby-seat .lobby-seat-name,
-  .lobby-seat .lobby-seat-empty {
-    grid-row: 1;
+  .lobby-seat-name {
     row-gap: 2px;
   }
 
-  .lobby-seat .team-tag {
+  .lobby-seat-more {
+    display: none;
+  }
+
+  .lobby-seat-team-free {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
+    gap: 0 12px;
+  }
+
+  .lobby-seat-team-free > * {
+    grid-row: 1 / span 2;
+  }
+
+  .lobby-seat-team-free .lobby-seat-empty {
+    grid-area: 1 / 3;
+  }
+
+  .lobby-seat-team-free .team-tag {
     grid-area: 2 / 3;
     justify-self: start;
   }
 }
 
-.lobby-shuffle {
-  margin-top: 10px;
+.lobby-seat-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
 }
 
 /* Under a host's rules form: the rules in plain words, a little apart from the controls. */

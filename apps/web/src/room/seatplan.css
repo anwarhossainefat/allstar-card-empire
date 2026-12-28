@@ -1,0 +1,332 @@
+/* The host's "Choose seats" window: a small picture of the table with everyone round it. */
+
+.plan {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.plan-hint {
+  margin: 6px 0 0;
+}
+
+/* Room for two lines on a phone, so the table doesn't jump when the text changes. */
+@media (max-width: 480px) {
+  .plan-hint {
+    min-height: 3.1em;
+  }
+}
+
+.plan-table {
+  /* Size of one seat. The seats' middles lie on the rim of the felt. */
+  --w: 88px;
+  --h: 80px;
+  position: relative;
+  isolation: isolate;
+  height: 290px;
+  margin: 22px 0 16px;
+}
+
+/* 7 or 8 players. */
+.plan-table-many {
+  --w: 74px;
+  height: 360px;
+}
+
+.plan-felt {
+  position: absolute;
+  inset: calc(var(--h) / 2) calc(var(--w) / 2);
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 40%, #6a2232 0%, #4a1520 55%, #3a0f19 100%);
+  box-shadow:
+    inset 0 0 0 3px var(--brass-deep),
+    inset 0 0 0 6px rgb(0 0 0 / 0.25),
+    0 10px 24px rgb(20 2 6 / 0.35);
+}
+
+.plan-direction {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 96px;
+  height: 96px;
+  font-size: 0.75rem;
+  line-height: 1.3;
+  text-align: center;
+  color: var(--on-felt-muted);
+}
+
+.plan-direction svg {
+  position: absolute;
+  inset: 0;
+  fill: none;
+  stroke: rgb(212 168 75 / 0.75);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.plan-clockwise {
+  transform: scaleX(-1);
+}
+
+.plan-seat,
+.plan-person {
+  position: absolute;
+  left: calc(50% + (50% - var(--w) / 2) * var(--cos) - var(--w) / 2);
+  top: calc(50% + (50% - var(--h) / 2) * var(--sin) - var(--h) / 2);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  width: var(--w);
+  height: var(--h);
+  padding: 0 5px 5px;
+  border: 0;
+  border-radius: 12px;
+  font: inherit;
+}
+
+/* The seat itself: a computer player sits here when nobody else does. */
+.plan-seat {
+  --ring: #8d6f62;
+  background: #2a0a11;
+  color: var(--on-felt-muted);
+  box-shadow:
+    0 0 0 3px var(--ring),
+    0 6px 14px rgb(20 2 6 / 0.35);
+  cursor: pointer;
+  /* So that dragging with a finger moves the player, not the page. */
+  touch-action: none;
+}
+
+.plan-team-0 {
+  --ring: #e2b84f;
+}
+
+.plan-team-1 {
+  --ring: #9fc3e8;
+}
+
+.plan-seat .plan-avatar {
+  opacity: 0.6;
+}
+
+/* Someone is being dragged from here: the seat is blank, waiting for whoever they swap with. */
+.plan-lifted .plan-avatar,
+.plan-lifted .plan-name {
+  visibility: hidden;
+}
+
+/* A person, lying on top of their seat. When the seats change they glide to the new one. */
+.plan-person {
+  z-index: 2;
+  background: #45141f;
+  color: var(--on-felt);
+  pointer-events: none;
+  transition:
+    left 320ms ease-in-out,
+    top 320ms ease-in-out,
+    transform 200ms ease-out;
+}
+
+/* Not touchable itself, or a long press would open the phone's "save image" menu. */
+.plan-avatar {
+  flex: none;
+  width: 54px;
+  pointer-events: none;
+}
+
+.plan-name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.plan-seat .plan-name {
+  font-weight: 400;
+}
+
+.plan-number {
+  position: absolute;
+  z-index: 3;
+  top: -7px;
+  left: -7px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--stock);
+  color: var(--felt);
+  box-shadow: 0 0 0 1px rgb(20 4 9 / 0.35);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.plan-offline {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  padding: 0 5px;
+  border-radius: 6px;
+  background: rgb(20 4 9 / 0.85);
+  color: #ffb4a6;
+  font-size: 0.6875rem;
+}
+
+/* Someone is picked: they rise a little, and the other seats show they can be tapped. */
+.plan-person.plan-picked,
+.plan-seat.plan-picked {
+  box-shadow:
+    0 0 0 3px var(--brass),
+    0 0 18px 4px rgb(212 168 75 / 0.75);
+}
+
+.plan-person.plan-picked {
+  transform: translateY(-4px) scale(1.06);
+}
+
+.plan-choosing .plan-seat:not(.plan-picked) {
+  outline: 2px dashed var(--brass-deep);
+  outline-offset: 5px;
+}
+
+.plan-table .plan-seat.plan-over {
+  outline: 3px solid var(--brass);
+}
+
+.plan-seat:focus-visible,
+.plan-watcher:focus-visible {
+  outline: 3px solid var(--felt);
+  outline-offset: 5px;
+}
+
+.plan-person.plan-dragging {
+  z-index: 5;
+  transition: none;
+  box-shadow: 0 12px 26px rgb(20 2 6 / 0.55);
+}
+
+/* ---------- Teams and people watching ---------- */
+
+.plan-teams {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-weight: 600;
+}
+
+.plan-teams .team-tag {
+  margin-right: 8px;
+}
+
+.plan-watchers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.plan-watchers h3 {
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.plan-watcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 14px 4px 6px;
+  border: 1px solid var(--stock-edge);
+  border-radius: 24px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.plan-watcher .plan-avatar {
+  width: 34px;
+  margin: -4px 0 0;
+}
+
+.plan-watcher[aria-pressed='true'] {
+  border-color: var(--brass-deep);
+  box-shadow: 0 0 0 3px var(--brass);
+}
+
+.plan-watcher.plan-dragging {
+  position: relative;
+  z-index: 5;
+  box-shadow: 0 12px 26px rgb(20 2 6 / 0.45);
+}
+
+/* ---------- Phones on their side: the table on the left, everything else on the right ---------- */
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .modal:has(.plan) {
+    width: min(100%, 780px);
+  }
+
+  .plan {
+    display: grid;
+    grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    column-gap: 28px;
+  }
+
+  .plan-table {
+    --w: 76px;
+    --h: 68px;
+    grid-row: 1 / 3;
+    height: min(300px, 100vh - 76px);
+    margin: 8px 0 0 8px;
+  }
+
+  .plan-head,
+  .plan-side {
+    grid-column: 2;
+  }
+
+  .plan-head {
+    grid-row: 1;
+  }
+
+  .plan-hint {
+    min-height: 4.65em;
+    font-size: 0.9375rem;
+  }
+
+  .plan-avatar {
+    width: 44px;
+  }
+
+  .plan-teams {
+    display: grid;
+    margin-top: 12px;
+    font-size: 0.9375rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .plan-person {
+    transition: none;
+  }
+}

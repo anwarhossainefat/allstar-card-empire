@@ -135,6 +135,17 @@ export function seatOf(room: RoomState, playerId: string): Seat | null {
   return seat === -1 ? null : seat;
 }
 
+/**
+ * A short public tag for someone in the room, so the host can say who should sit where.
+ * It comes from their player id, but the id (the key to their seat) can't be worked out
+ * from it.
+ */
+export function tagOf(playerId: string): string {
+  return createRng(`${playerId}/tag`)
+    .int(2 ** 31)
+    .toString(36);
+}
+
 /** Is this name used by someone else at the table (a person or a computer player)? */
 function nameTaken(room: RoomState, playerId: string, name: string): boolean {
   return room.seats.some((id, seat) => {
@@ -267,14 +278,18 @@ export function handleMessage(
       return touch({ ...room, config, seats, botNames: seats.map(() => null) }, now);
     }
 
-    case 'swapSeats': {
-      if (!isHost) throw new RoomError('Only the host can move players.');
+    case 'placePlayer': {
+      if (!isHost) throw new RoomError('Only the host can choose the seats.');
       if (phase !== 'lobby') throw new RoomError('Seats can only change in the lobby.');
-      const { a, b } = message;
-      const n = room.seats.length;
-      if (a < 0 || b < 0 || a >= n || b >= n) throw new RoomError('That seat does not exist.');
-      const seats = room.seats.slice();
-      [seats[a], seats[b]] = [seats[b] ?? null, seats[a] ?? null];
+      const { seat } = message;
+      const there = room.seats[seat];
+      if (there === undefined) throw new RoomError('That seat does not exist.');
+      const person = Object.keys(room.members).find((id) => tagOf(id) === message.tag);
+      if (!person) throw new RoomError('That player has left the room.');
+      // They swap places. Someone who was only watching leaves no seat behind, so whoever
+      // they replace watches instead.
+      const seats = room.seats.map((id) => (id === person ? there : id));
+      seats[seat] = person;
       return touch({ ...room, seats }, now);
     }
 
@@ -537,18 +552,28 @@ export function viewFor(room: RoomState, playerId: string | null, now: number): 
       return playing && botName
         ? {
             kind: 'bot',
+            tag: null,
             name: botName,
             avatar: BOT_AVATARS[room.options.botLevel],
             connected: true,
             away: false,
             host: false,
           }
-        : { kind: 'empty', name: null, avatar: null, connected: false, away: false, host: false };
+        : {
+            kind: 'empty',
+            tag: null,
+            name: null,
+            avatar: null,
+            connected: false,
+            away: false,
+            host: false,
+          };
     }
     const member = room.members[id];
     const connected = member?.connected ?? false;
     return {
       kind: 'human',
+      tag: tagOf(id),
       name: member?.name ?? 'Player',
       avatar: member?.avatar ?? DEFAULT_AVATAR,
       connected,
@@ -556,18 +581,19 @@ export function viewFor(room: RoomState, playerId: string | null, now: number): 
       host: id === room.hostId,
     };
   });
-  const watching = Object.entries(room.members).filter(
-    ([id, m]) => m.connected && seatOf(room, id) === null,
-  ).length;
+  const watchers = Object.entries(room.members)
+    .filter(([id, m]) => m.connected && seatOf(room, id) === null)
+    .map(([id, m]) => ({ tag: tagOf(id), name: m.name, avatar: m.avatar ?? DEFAULT_AVATAR }));
   return {
     code: room.code,
     phase: phaseOf(room),
     // The rules and your view of the game. Watchers see from seat -1, which has no hand.
     ...gameOf(room).view(room.config, room.game, you ?? -1),
     you,
+    yourTag: playerId && tagOf(playerId),
     isHost: playerId === room.hostId,
     seats,
-    watching,
+    watchers,
     holding: room.holdUntil !== null,
     options: room.options,
     turnRemainingMs: turnRemaining(room, now),
