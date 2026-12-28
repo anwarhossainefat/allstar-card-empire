@@ -54,6 +54,8 @@ export interface TableController {
     choices: readonly string[];
     send: (emoji: number) => void;
   };
+  /** Online only: change your own name and picture. */
+  editProfile?: () => void;
 }
 
 interface TableProps {
@@ -151,6 +153,7 @@ export function CallBridgeTable({
       setPaused={controller.setPaused}
       turnDeadline={controller.turnDeadline}
       reactions={controller.reactions}
+      onEditProfile={controller.editProfile}
       onLeave={onLeave}
       leaveWarning={leaveWarning}
       banner={banner}

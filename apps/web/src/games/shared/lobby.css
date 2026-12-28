@@ -98,6 +98,40 @@
   color: var(--felt-deep);
 }
 
+/* On your own seat: change your name and picture. */
+.lobby-edit {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0 -4px;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--brass);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.lobby-edit:hover {
+  color: var(--on-felt);
+}
+
+/* Your picture and name open it too: the button's tap area reaches over both. */
+.lobby-seat-you .lobby-seat-name {
+  position: relative;
+}
+
+.lobby-edit::after {
+  content: '';
+  position: absolute;
+  inset: -8px -4px -8px -62px;
+}
+
 .lobby-offline {
   font-size: 0.8125rem;
   font-weight: 400;
@@ -204,6 +238,32 @@
 .lobby-seat-moving {
   box-shadow: inset 0 0 0 2px var(--stock);
   background: rgb(246 236 217 / 0.12);
+}
+
+/* Phones: the team goes under the name, so the row fits on a small screen. */
+@media (max-width: 480px) {
+  .lobby-seat-team-0,
+  .lobby-seat-team-1 {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
+    gap: 4px 10px;
+  }
+
+  .lobby-seat-team-0 > *,
+  .lobby-seat-team-1 > * {
+    grid-row: 1 / span 2;
+  }
+
+  .lobby-seat .lobby-seat-name,
+  .lobby-seat .lobby-seat-empty {
+    grid-row: 1;
+    row-gap: 2px;
+  }
+
+  .lobby-seat .team-tag {
+    grid-area: 2 / 3;
+    justify-self: start;
+  }
 }
 
 .lobby-shuffle {

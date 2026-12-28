@@ -30,6 +30,7 @@ export interface SpadesController {
     choices: readonly string[];
     send: (emoji: number) => void;
   };
+  editProfile?: () => void;
 }
 
 interface SpadesTableProps {
@@ -177,6 +178,7 @@ export function SpadesTable({
       setPaused={controller.setPaused}
       turnDeadline={controller.turnDeadline}
       reactions={controller.reactions}
+      onEditProfile={controller.editProfile}
       onLeave={onLeave}
       leaveWarning={leaveWarning}
       banner={banner}

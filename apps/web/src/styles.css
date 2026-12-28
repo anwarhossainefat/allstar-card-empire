@@ -791,6 +791,11 @@ a.btn {
   box-shadow: 0 24px 60px rgb(0 0 0 / 0.5);
 }
 
+/* Focused only when it opens on a touch screen (see Modal.tsx): no ring needed. */
+.modal:focus {
+  outline: none;
+}
+
 .modal h2 {
   font-size: clamp(1.6rem, 4vw, 2rem);
 }

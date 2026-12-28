@@ -83,6 +83,8 @@ export function seatsFor(config: GameConfig): number {
 export type ClientMessage =
   /** First message after connecting: who you are and how you look. */
   | { type: 'hello'; playerId: string; name: string; avatar: HumanAvatar }
+  /** Any time: change your own name and picture. */
+  | { type: 'setProfile'; name: string; avatar: HumanAvatar }
   /** Lobby: move to an empty seat. */
   | { type: 'sit'; seat: number }
   /** Lobby, host only: change the rules or table size (rules of the room's own game). */
@@ -267,6 +269,14 @@ export function cleanNickname(name: string): string | null {
   return cleaned.length > 0 ? cleaned : null;
 }
 
+/**
+ * Do two names read the same? Capital letters don't matter, and `normalize` covers
+ * letters (like the Bangla য়) that phones can type in two different ways.
+ */
+export function sameNickname(a: string, b: string): boolean {
+  return a.normalize().toLowerCase() === b.normalize().toLowerCase();
+}
+
 /* ---------- Validation of browser messages ---------- */
 
 type Json = Record<string, unknown>;
@@ -394,6 +404,10 @@ export function parseClientMessage(raw: string): ClientMessage | null {
             // Older pages don't send an avatar; anything unknown gets the default.
             avatar: isHumanAvatar(data.avatar) ? data.avatar : DEFAULT_AVATAR,
           }
+        : null;
+    case 'setProfile':
+      return typeof data.name === 'string' && isHumanAvatar(data.avatar)
+        ? { type: 'setProfile', name: data.name, avatar: data.avatar }
         : null;
     case 'sit':
       return isInt(data.seat) ? { type: 'sit', seat: data.seat } : null;

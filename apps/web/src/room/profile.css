@@ -1,0 +1,75 @@
+/* The "Your name and picture" dialog: light card stock, unlike the dark join page. */
+
+.profile-form .name-field {
+  margin: 0 0 6px;
+  font-weight: 600;
+}
+
+.profile-name {
+  margin-top: 14px;
+}
+
+.profile-name .text-input {
+  background: #fff;
+}
+
+/* The line is always there, so the dialog doesn't jump when a message appears. */
+.profile-form .profile-note {
+  margin: 4px 0 0;
+  min-height: 1.5em;
+  font-size: 0.875rem;
+  color: var(--red);
+}
+
+.profile-form legend {
+  padding: 0;
+}
+
+.profile-form .avatar-grid {
+  margin: 6px 0 0;
+}
+
+.profile-form .avatar-choice-on .avatar {
+  filter: drop-shadow(0 0 1px var(--felt)) drop-shadow(0 0 5px rgb(168 125 38 / 0.9));
+}
+
+.profile-form .avatar-choice:has(input:focus-visible) {
+  outline-color: var(--felt);
+}
+
+/*
+ * Phones on their side: name on the left, pictures on the right, so it all fits. At the top
+ * of the screen, because the keyboard covers the lower half while you type.
+ */
+@media (orientation: landscape) and (max-height: 500px) {
+  .modal-backdrop:has(.profile-form) {
+    align-items: start;
+    padding-top: 8px;
+  }
+
+  .modal:has(.profile-form) {
+    width: min(100%, 700px);
+  }
+
+  .profile-form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr);
+    grid-template-rows: auto auto 1fr;
+    column-gap: 24px;
+  }
+
+  .profile-form h2 {
+    grid-column: 1 / -1;
+  }
+
+  .profile-form .avatar-picker {
+    grid-column: 2;
+    grid-row: 2 / 4;
+    align-self: center;
+  }
+
+  .profile-form .modal-actions {
+    justify-content: flex-start;
+    align-self: start;
+  }
+}

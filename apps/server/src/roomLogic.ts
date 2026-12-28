@@ -17,6 +17,7 @@ import {
   cleanNickname,
   dealTimeline,
   kindOfConfig,
+  sameNickname,
   seatsFor,
   type ClientMessage,
   type GameConfig,
@@ -134,6 +135,15 @@ export function seatOf(room: RoomState, playerId: string): Seat | null {
   return seat === -1 ? null : seat;
 }
 
+/** Is this name used by someone else at the table (a person or a computer player)? */
+function nameTaken(room: RoomState, playerId: string, name: string): boolean {
+  return room.seats.some((id, seat) => {
+    if (id === playerId) return false;
+    const other = id === null ? room.botNames[seat] : room.members[id]?.name;
+    return !!other && sameNickname(other, name);
+  });
+}
+
 function touch(room: RoomState, now: number): RoomState {
   return { ...room, lastActivity: now };
 }
@@ -148,8 +158,11 @@ export function join(
   now: number,
   avatar: HumanAvatar = DEFAULT_AVATAR,
 ): RoomState {
-  const name = cleanNickname(rawName);
+  let name = cleanNickname(rawName);
   if (!name) throw new RoomError('Please choose a nickname.');
+  // Coming back with a new name that someone else at the table uses: keep the old one.
+  const before = room.members[playerId];
+  if (before && nameTaken(room, playerId, name)) name = before.name;
   const members = {
     ...room.members,
     [playerId]: { name, avatar, connected: true, disconnectedAt: null },
@@ -197,6 +210,22 @@ export function handleMessage(
     case 'hello':
     case 'ping':
       return room; // handled by the connection layer
+
+    case 'setProfile': {
+      // Allowed at any time. It isn't a move, so it leaves the game and its clock alone.
+      const member = room.members[playerId];
+      if (!member) throw new RoomError('Join the room first.');
+      const name = cleanNickname(message.name);
+      if (!name) throw new RoomError('Please choose a nickname.');
+      if (name !== member.name && nameTaken(room, playerId, name)) {
+        throw new RoomError(`Someone at this table is already called ${name}.`);
+      }
+      const members = {
+        ...room.members,
+        [playerId]: { ...member, name, avatar: message.avatar },
+      };
+      return touch({ ...room, members }, now);
+    }
 
     case 'sit': {
       if (phase !== 'lobby') throw new RoomError('You can only change seats in the lobby.');
@@ -270,10 +299,8 @@ export function handleMessage(
       if (!isHost) throw new RoomError('Only the host can start the game.');
       if (phase !== 'lobby') throw new RoomError('The game has already started.');
       if (seatOf(room, playerId) === null) throw new RoomError('Take a seat before starting.');
-      const humanNames = new Set(
-        room.seats.flatMap((p) => (p ? [room.members[p]?.name ?? ''] : [])),
-      );
-      const available = BOT_NAMES.filter((n) => !humanNames.has(n));
+      const humanNames = room.seats.flatMap((p) => (p ? [room.members[p]?.name ?? ''] : []));
+      const available = BOT_NAMES.filter((n) => !humanNames.some((h) => sameNickname(h, n)));
       let next = 0;
       const botNames = room.seats.map((p) =>
         p === null ? (available[next++] ?? `Bot ${next}`) : null,

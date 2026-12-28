@@ -12,7 +12,14 @@ export function Modal({ title, children, onClose }: ModalProps) {
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    ref.current?.querySelector<HTMLElement>('button, a, input')?.focus();
+    // Another dialog is already open (someone is changing their name while a round ends).
+    if (document.activeElement?.closest('[role="dialog"]')) return;
+    const box = ref.current;
+    const first = box?.querySelector<HTMLElement>('button, a, input');
+    // On a touch screen, focusing a text box would bring up the keyboard over the dialog.
+    const keyboard =
+      first?.matches('.text-input') && window.matchMedia('(pointer: coarse)').matches;
+    (keyboard ? box : first)?.focus();
   }, []);
 
   useEffect(() => {
@@ -29,6 +36,7 @@ export function Modal({ title, children, onClose }: ModalProps) {
       <div
         ref={ref}
         className="modal"
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label={title}

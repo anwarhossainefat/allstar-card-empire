@@ -27,20 +27,26 @@ export function getPlayerId(): string {
   return memoryId;
 }
 
+/** Your name and picture too, for browsers that block saving: kept until the page closes. */
+let memoryName = '';
+let memoryAvatar: HumanAvatar = DEFAULT_AVATAR;
+
 export function getSavedName(): string {
-  return storage.get(NAME_KEY, '');
+  return storage.get(NAME_KEY, memoryName);
 }
 
 export function saveName(name: string): void {
-  storage.set(NAME_KEY, name.trim());
+  memoryName = name.trim();
+  storage.set(NAME_KEY, memoryName);
 }
 
 export function getSavedAvatar(): HumanAvatar {
-  const saved = storage.get<unknown>(AVATAR_KEY, null);
+  const saved = storage.get<unknown>(AVATAR_KEY, memoryAvatar);
   return isHumanAvatar(saved) ? saved : DEFAULT_AVATAR;
 }
 
 export function saveAvatar(avatar: HumanAvatar): void {
+  memoryAvatar = avatar;
   storage.set(AVATAR_KEY, avatar);
 }
 

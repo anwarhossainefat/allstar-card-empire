@@ -33,6 +33,7 @@ export interface HeartsController {
     choices: readonly string[];
     send: (emoji: number) => void;
   };
+  editProfile?: () => void;
 }
 
 interface HeartsTableProps {
@@ -196,6 +197,7 @@ export function HeartsTable({
       setPaused={controller.setPaused}
       turnDeadline={controller.turnDeadline}
       reactions={controller.reactions}
+      onEditProfile={controller.editProfile}
       onLeave={onLeave}
       leaveWarning={leaveWarning}
       banner={banner}

@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { REACTIONS, type ClientMessage, type RoomView, type ServerMessage } from '@ace/protocol';
-import { checkRoom, getPlayerId, getSavedAvatar } from './session';
+import {
+  REACTIONS,
+  cleanNickname,
+  type ClientMessage,
+  type RoomView,
+  type ServerMessage,
+} from '@ace/protocol';
+import { checkRoom, getPlayerId, getSavedAvatar, getSavedName } from './session';
 
 export type ConnectionStatus =
   | 'connecting'
@@ -68,7 +74,8 @@ export function useOnlineRoom(code: string, name: string | null) {
           JSON.stringify({
             type: 'hello',
             playerId: getPlayerId(),
-            name,
+            // The saved name, not the one you joined with: you may have changed it in the room.
+            name: cleanNickname(getSavedName()) ?? name,
             avatar: getSavedAvatar(),
           }),
         );

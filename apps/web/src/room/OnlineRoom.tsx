@@ -22,17 +22,20 @@ import {
 } from '../games/judgement';
 import {
   BOT_AVATARS,
+  DEFAULT_AVATAR,
   GAME_NAMES,
   REACTIONS,
   ROOM_CODE_PATTERN,
   TURN_TIMER_OPTIONS,
   cleanNickname,
+  isHumanAvatar,
   type ClientMessage,
+  type HumanAvatar,
   type RoomView,
 } from '@ace/protocol';
 import { navigate } from '../router';
 import { getSavedAvatar, getSavedName, inviteLink, saveAvatar, saveName } from '../net/session';
-import { Avatar, ComputerIcon } from '../ui/Avatar';
+import { Avatar, ComputerIcon, PencilIcon } from '../ui/Avatar';
 import { AvatarPicker } from '../ui/AvatarPicker';
 import { unavailableText } from '../net/limits';
 import { useOnlineRoom, type ConnectionStatus, type Reaction } from '../net/useOnlineRoom';
@@ -42,6 +45,7 @@ import { enterGameMode, exitGameMode } from '../ui/gameMode';
 import { RulesForm } from '../games/call-bridge/RulesForm';
 import { describeRules } from '../games/call-bridge/rulesText';
 import { CallBridgeTable, type TableController } from '../games/call-bridge/Table';
+import { ProfileDialog } from './ProfileDialog';
 import '../games/shared/setup.css';
 import '../games/shared/lobby.css';
 
@@ -67,6 +71,7 @@ export function OnlineRoom({ code }: { code: string }) {
 
 function ConnectedRoom({ code, name }: { code: string; name: string }) {
   const { room, status, error, send, reactions, turnDeadline } = useOnlineRoom(code, name);
+  const [editingProfile, setEditingProfile] = useState(false);
 
   if (status === 'not-found') {
     return (
@@ -96,20 +101,47 @@ function ConnectedRoom({ code, name }: { code: string; name: string }) {
     navigate('/');
   };
 
+  const you = room.you === null ? undefined : room.seats[room.you];
+  const editProfile = () => setEditingProfile(true);
+  const saveProfile = (newName: string, avatar: HumanAvatar) => {
+    // Saved in the browser first: if the connection is down, they're sent on reconnecting.
+    saveName(newName);
+    saveAvatar(avatar);
+    send({ type: 'setProfile', name: newName, avatar });
+    setEditingProfile(false);
+  };
+
   return (
     <>
       {room.phase === 'lobby' ? (
-        <Lobby room={room} status={status} send={send} onLeave={leave} />
+        <Lobby
+          room={room}
+          status={status}
+          send={send}
+          onLeave={leave}
+          onEditProfile={editProfile}
+        />
       ) : (
         <OnlineTable
           room={room}
           status={status}
           send={send}
           onLeave={leave}
+          onEditProfile={editProfile}
           reactions={reactions}
           turnDeadline={turnDeadline}
         />
       )}
+      {/* Here and not inside the lobby, so it stays open when the host starts the game. */}
+      {editingProfile && you ? (
+        <ProfileDialog
+          name={you.name ?? ''}
+          avatar={isHumanAvatar(you.avatar) ? you.avatar : DEFAULT_AVATAR}
+          otherNames={room.seats.flatMap((s) => (s !== you && s.name ? [s.name] : []))}
+          onSave={saveProfile}
+          onClose={() => setEditingProfile(false)}
+        />
+      ) : null}
       {error ? (
         <p className="error-toast" role="alert">
           {error}
@@ -124,6 +156,8 @@ interface RoomProps {
   status: ConnectionStatus;
   send: (message: ClientMessage) => void;
   onLeave: () => void;
+  /** Opens the dialog to change your own name and picture. */
+  onEditProfile: () => void;
 }
 
 function ConnectionBanner({ status }: { status: ConnectionStatus }) {
@@ -144,7 +178,7 @@ function ConnectionBanner({ status }: { status: ConnectionStatus }) {
 
 /* ---------- Lobby ---------- */
 
-function Lobby({ room, status, send, onLeave }: RoomProps) {
+function Lobby({ room, status, send, onLeave, onEditProfile }: RoomProps) {
   const [copied, setCopied] = useState(false);
   const link = inviteLink(room.code);
   const host = room.seats.find((s) => s.host)?.name ?? 'the host';
@@ -210,7 +244,7 @@ function Lobby({ room, status, send, onLeave }: RoomProps) {
               </p>
             </section>
 
-            <LobbySeats room={room} send={send} />
+            <LobbySeats room={room} send={send} onEditProfile={onEditProfile} />
 
             <section aria-labelledby="options-title" className="lobby-options">
               <h2 id="options-title">Room options</h2>
@@ -288,7 +322,11 @@ function Lobby({ room, status, send, onLeave }: RoomProps) {
 
 /* ---------- Lobby seats: sit down, or (host) move people and shuffle ---------- */
 
-function LobbySeats({ room, send }: Pick<RoomProps, 'room' | 'send'>) {
+function LobbySeats({
+  room,
+  send,
+  onEditProfile,
+}: Pick<RoomProps, 'room' | 'send' | 'onEditProfile'>) {
   /** Host only: the seat being moved, waiting for a destination. */
   const [moving, setMoving] = useState<number | null>(null);
   const teams = room.kind === 'spades' || room.kind === 'twenty-nine';
@@ -329,6 +367,16 @@ function LobbySeats({ room, send }: Pick<RoomProps, 'room' | 'send'>) {
                   {i === room.you ? ' (you)' : ''}
                   {seat.host ? <span className="lobby-chip">Host</span> : null}
                   {!seat.connected ? <span className="lobby-offline">offline</span> : null}
+                  {i === room.you ? (
+                    <button
+                      type="button"
+                      className="lobby-edit"
+                      aria-label="Edit your name and picture"
+                      onClick={onEditProfile}
+                    >
+                      <PencilIcon /> Edit
+                    </button>
+                  ) : null}
                 </span>
               ) : (
                 <span className="lobby-seat-empty">
@@ -510,6 +558,7 @@ function OnlineTable({
   status,
   send,
   onLeave,
+  onEditProfile,
   reactions,
   turnDeadline,
 }: RoomProps & { reactions: Reaction[]; turnDeadline: number | null }) {
@@ -532,6 +581,7 @@ function OnlineTable({
             choices: REACTIONS,
             send: (emoji: number) => send({ type: 'react', emoji }),
           },
+    editProfile: onEditProfile,
     play: (card: Parameters<TableController['play']>[0]) => action({ type: 'play', card }),
     nextRound: () => action({ type: 'continue' }),
   } as const;

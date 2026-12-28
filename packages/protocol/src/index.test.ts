@@ -11,6 +11,7 @@ import {
   parseClientMessage,
   randomPlayerId,
   randomRoomCode,
+  sameNickname,
 } from './index';
 
 const id = 'a'.repeat(32);
@@ -20,6 +21,7 @@ describe('parseClientMessage', () => {
     const config = makeConfig('bangladesh', 5, null);
     const valid = [
       { type: 'hello', playerId: id, name: 'Anwar', avatar: 'woman-hijab' },
+      { type: 'setProfile', name: 'Efat', avatar: 'man-king' },
       { type: 'sit', seat: 2 },
       { type: 'setConfig', config },
       { type: 'start' },
@@ -43,6 +45,9 @@ describe('parseClientMessage', () => {
       'null',
       '[]',
       JSON.stringify({ type: 'hello', playerId: 'short', name: 'x' }),
+      JSON.stringify({ type: 'setProfile', name: 7, avatar: 'man-king' }),
+      JSON.stringify({ type: 'setProfile', name: 'Efat' }),
+      JSON.stringify({ type: 'setProfile', name: 'Efat', avatar: 'bot-hard' }),
       JSON.stringify({ type: 'sit', seat: 1.5 }),
       JSON.stringify({ type: 'action', action: { type: 'play', card: '10S' } }),
       JSON.stringify({ type: 'action', action: { type: 'cheat' } }),
@@ -87,6 +92,13 @@ describe('codes, ids and names', () => {
     expect(cleanNickname('a\nb')).toBe('ab');
     expect(cleanNickname('   ')).toBeNull();
     expect(cleanNickname('x'.repeat(40))).toHaveLength(20);
+  });
+
+  it('compares nicknames the way people read them', () => {
+    expect(sameNickname('Rafi', 'rafi')).toBe(true);
+    // The same Bangla name, typed with the one-piece and the two-piece letter.
+    expect(sameNickname('নাদি\u09DFা', 'নাদি\u09AF\u09BCা')).toBe(true);
+    expect(sameNickname('Rafi', 'Rafin')).toBe(false);
   });
 });
 

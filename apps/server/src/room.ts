@@ -169,9 +169,10 @@ export class GameRoom extends DurableObject<Env> {
       }
       throw err;
     }
-    // Card plays, bids and other moves are saved within a few seconds; joining, starting,
-    // changing rules, leaving and the game ending are saved at once.
-    await this.commit(msg.type !== 'action' || phaseOf(this.room) !== phaseBefore);
+    // Card plays, bids, other moves and a new name or picture are saved within a few seconds;
+    // joining, starting, changing rules, leaving and the game ending are saved at once.
+    const canWait = msg.type === 'action' || msg.type === 'setProfile';
+    await this.commit(!canWait || phaseOf(this.room) !== phaseBefore);
   }
 
   override async webSocketClose(ws: WebSocket, code: number): Promise<void> {

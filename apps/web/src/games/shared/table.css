@@ -117,6 +117,44 @@
   filter: drop-shadow(0 0 7px rgb(240 201 122 / 0.95));
 }
 
+/* Online, your own picture is a button (change your name and picture) with a small pencil. */
+.seat-edit {
+  position: relative;
+  flex: none;
+  display: block;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+}
+
+/* An easier target for a thumb: up and to the left, away from the cards below. */
+.seat-edit::after {
+  content: '';
+  position: absolute;
+  inset: -16px -4px -6px -8px;
+}
+
+.seat-edit-badge {
+  position: absolute;
+  right: -3px;
+  bottom: -5px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--brass);
+  color: var(--felt-deep);
+  box-shadow: 0 0 0 2px rgb(20 4 9);
+}
+
+.seat-edit-badge svg {
+  width: 11px;
+  height: 11px;
+}
+
 .note-icon {
   display: inline-flex;
   color: #f0c97a;
@@ -1028,6 +1066,17 @@
   .seat-avatar {
     width: 32px;
     margin: -8px 0 -2px;
+  }
+
+  .seat-edit-badge {
+    width: 14px;
+    height: 14px;
+    box-shadow: 0 0 0 1px rgb(20 4 9);
+  }
+
+  .seat-edit-badge svg {
+    width: 9px;
+    height: 9px;
   }
 
   .note-icon svg,

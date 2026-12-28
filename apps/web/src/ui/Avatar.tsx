@@ -36,3 +36,19 @@ export function ComputerIcon() {
     </svg>
   );
 }
+
+/** A small pencil: marks something you can change. */
+export function PencilIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+      <path
+        d="M4 20 L5 15.5 L16 4.5 a2.1 2.1 0 0 1 3 0 l0.5 0.5 a2.1 2.1 0 0 1 0 3 L8.5 19 Z M14 6.5 L17.5 10"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}

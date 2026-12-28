@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { getPlayerView, makeConfig, chooseAction, type CallBridgeState } from '@ace/call-bridge';
-import type { ClientMessage } from '@ace/protocol';
+import type { ClientMessage, HumanAvatar } from '@ace/protocol';
 import {
   TIMING,
   autoMoveDue,
@@ -308,6 +308,84 @@ describe('avatars', () => {
     room = disconnect(room, FRIEND, T0);
     room = join(room, FRIEND, 'Efat', T0 + 10, 'woman-queen');
     expect(viewFor(room, FRIEND, T0 + 10).seats[1]?.avatar).toBe('woman-queen');
+  });
+});
+
+describe('changing your name and picture in the room', () => {
+  const change = (name: string, avatar: HumanAvatar = 'man-king'): ClientMessage => ({
+    type: 'setProfile',
+    name,
+    avatar,
+  });
+
+  it('works while waiting, and everyone sees it', () => {
+    const room = send(lobbyWithThree(), FRIEND, change('  Nadia ', 'woman-hijab'));
+    expect(viewFor(room, HOST, T0).seats[1]).toMatchObject({
+      name: 'Nadia',
+      avatar: 'woman-hijab',
+      connected: true,
+    });
+    expect(room.seats).toEqual([HOST, FRIEND, OTHER, null]);
+  });
+
+  it('works during a game without touching the game or the turn timer', () => {
+    let room = send(lobbyWithThree(), HOST, {
+      type: 'setOptions',
+      options: { turnSeconds: 20, botLevel: 'normal' },
+    });
+    room = send(room, HOST, { type: 'start' });
+    // Wait until one of the people is on turn, with the clock running.
+    const [playing, now] = playUntil(
+      room,
+      (r) => r.holdUntil === null && r.game!.turn !== null && r.seats[r.game!.turn] !== null,
+    );
+    const later = now + 3000;
+    expect(viewFor(playing, HOST, later).turnRemainingMs).toBeGreaterThan(0);
+    const changed = send(playing, FRIEND, change('Nadia'), later);
+    expect(viewFor(changed, OTHER, later).seats[1]).toMatchObject({
+      name: 'Nadia',
+      avatar: 'man-king',
+    });
+    expect(changed.game).toBe(playing.game);
+    expect(nextWake(changed)).toBe(nextWake(playing));
+    expect(viewFor(changed, HOST, later).turnRemainingMs).toBe(
+      viewFor(playing, HOST, later).turnRemainingMs,
+    );
+  });
+
+  it('needs a name, and only works for someone in the room', () => {
+    expect(() => send(lobbyWithThree(), FRIEND, change('   '))).toThrow('nickname');
+    expect(() => send(lobbyWithThree(), LATE, change('Late'))).toThrow('Join the room');
+  });
+
+  it('refuses a name that another player or computer player uses', () => {
+    const lobby = lobbyWithThree();
+    expect(() => send(lobby, FRIEND, change('anwar'))).toThrow('already called anwar');
+    const started = send(lobby, HOST, { type: 'start' });
+    const bot = started.botNames[3]!;
+    expect(() => send(started, FRIEND, change(bot.toUpperCase()))).toThrow('already called');
+    // Your own name with a capital letter more is fine.
+    expect(send(lobby, FRIEND, change('EFAT')).members[FRIEND]?.name).toBe('EFAT');
+  });
+
+  it('always lets you change only the picture, even if two people share a name', () => {
+    const room = join(lobbyWithThree(), LATE, 'Efat', T0);
+    expect(viewFor(room, LATE, T0).seats[3]?.name).toBe('Efat');
+    expect(send(room, LATE, change('Efat', 'man-curly')).members[LATE]?.avatar).toBe('man-curly');
+  });
+
+  it('keeps the new name after a reconnect, unless someone else has taken it', () => {
+    let room = disconnect(lobbyWithThree(), FRIEND, T0);
+    expect(join(room, FRIEND, 'Nadia', T0 + 10).members[FRIEND]?.name).toBe('Nadia');
+    room = send(room, OTHER, change('Nadia'));
+    expect(join(room, FRIEND, 'Nadia', T0 + 10).members[FRIEND]?.name).toBe('Efat');
+  });
+
+  it('computer players never get the name of someone at the table', () => {
+    let room = createRoom('ACE777', HOST, T0, makeConfig('bangladesh', 6));
+    room = join(room, HOST, 'rafi', T0);
+    room = send(room, HOST, { type: 'start' });
+    expect(room.botNames).not.toContain('Rafi');
   });
 });
 

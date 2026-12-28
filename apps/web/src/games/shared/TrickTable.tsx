@@ -7,7 +7,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { cardId, parseCard, sortHand, type CardId, type Rank } from '@ace/engine-core';
 import { PlayingCard } from '../../cards/PlayingCard';
-import { Avatar, ComputerIcon } from '../../ui/Avatar';
+import { Avatar, ComputerIcon, PencilIcon } from '../../ui/Avatar';
 import { Modal } from '../../ui/Modal';
 import { Crown } from '../../ui/Crown';
 import { Fireworks } from './Fireworks';
@@ -142,6 +142,8 @@ export interface TrickTableProps {
     choices: readonly string[];
     send: (emoji: number) => void;
   };
+  /** Online only: change your own name and picture (tap your picture). */
+  onEditProfile?: () => void;
   /** Leave the table. */
   onLeave: () => void;
   leaveWarning: string;
@@ -284,6 +286,7 @@ export function TrickTable(props: TrickTableProps) {
                   trickWinner === seat ? 'seat-won' : '',
                 ].join(' ')}
                 crowned={model.stage === 'gameOver' && (model.winners ?? []).includes(seat)}
+                onEdit={seat === me ? props.onEditProfile : undefined}
               />
             );
           })}
@@ -506,6 +509,8 @@ interface SeatProps {
   flag: ReactNode;
   extraClass: string;
   crowned: boolean;
+  /** Your own seat, online: tap the picture to change your name and picture. */
+  onEdit?: () => void;
 }
 
 function Seat(props: SeatProps) {
@@ -523,7 +528,22 @@ function Seat(props: SeatProps) {
   return (
     <div className={classes} style={style}>
       {props.crowned ? <Crown className="seat-crown" /> : null}
-      {avatar ? <Avatar id={avatar} className="seat-avatar" /> : null}
+      {avatar && props.onEdit ? (
+        <button
+          type="button"
+          className="seat-edit"
+          aria-label="Edit your name and picture"
+          title="Edit your name and picture"
+          onClick={props.onEdit}
+        >
+          <Avatar id={avatar} className="seat-avatar" />
+          <span className="seat-edit-badge">
+            <PencilIcon />
+          </span>
+        </button>
+      ) : avatar ? (
+        <Avatar id={avatar} className="seat-avatar" />
+      ) : null}
       <div className="seat-info">
         <span className="seat-name">
           {isYou ? youLabel(name) : name}

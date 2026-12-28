@@ -33,6 +33,7 @@ export interface JudgementController {
     choices: readonly string[];
     send: (emoji: number) => void;
   };
+  editProfile?: () => void;
 }
 
 interface JudgementTableProps {
@@ -141,6 +142,7 @@ export function JudgementTable({
       setPaused={controller.setPaused}
       turnDeadline={controller.turnDeadline}
       reactions={controller.reactions}
+      onEditProfile={controller.editProfile}
       onLeave={onLeave}
       leaveWarning={leaveWarning}
       banner={banner}
